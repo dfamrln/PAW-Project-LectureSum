@@ -82,7 +82,7 @@ a { color:inherit; text-decoration:none; }
 .welcome-row .eyebrow { margin-bottom:9px; }
 h1 { margin:0; font-size:30px; letter-spacing:-1.1px; line-height:1.2; }
 .page-subtitle { margin:9px 0 0; color:var(--muted); font-size:14px; }
-.primary-button { min-height:43px; display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:0 17px; border:0; border-radius:11px; color:#fff; background:var(--accent); font-size:13px; font-weight:700; box-shadow:0 5px 12px rgba(var(--accent-rgb),.2); cursor:pointer; transition:transform .2s,box-shadow .2s,background .2s; white-space:nowrap; }
+.primary-button { min-height:43px; display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:0 17px; border:0; border-radius:11px; color:#e10f0f; background:var(--accent); font-size:13px; font-weight:700; box-shadow:0 5px 12px rgba(var(--accent-rgb),.2); cursor:pointer; transition:transform .2s,box-shadow .2s,background .2s; white-space:nowrap; }
 .primary-button:hover { transform:translateY(-2px); box-shadow:0 8px 18px rgba(var(--accent-rgb),.25); filter:brightness(.96); }
 .primary-button svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
 .stats-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:17px; margin-bottom:23px; }

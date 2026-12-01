@@ -20,9 +20,15 @@ app.use('/', viewRoutes);
 
 const PORT = process.env.PORT || 5173;
 
-sequelize.sync({ alter: true }) 
-    .then(() => {
-        console.log('Database PostgreSQL terhubung.');
-        app.listen(PORT, () => console.log(`Server aktif di http://localhost:${PORT}`));
-    })
-    .catch(err => console.error('Koneksi gagal:', err));
+// app diekspor agar bisa diuji dengan supertest tanpa menyalakan server/database.
+module.exports = app;
+
+// Server hanya dijalankan saat file ini dieksekusi langsung (npm start / npm run dev).
+if (require.main === module) {
+    sequelize.sync({ alter: true })
+        .then(() => {
+            console.log('Database PostgreSQL terhubung.');
+            app.listen(PORT, () => console.log(`Server aktif di http://localhost:${PORT}`));
+        })
+        .catch(err => console.error('Koneksi gagal:', err));
+}
