@@ -3,6 +3,18 @@ const { PDFParse } = require('pdf-parse');
 const Materi = require('../models/materiModel');
 const geminiService = require('../services/gemini.service');
 const { formatAiSummary } = require('../utils/helpers');
+const { normalizeSearch, buildSearchWhere } = require('../utils/sanitize');
+
+const SERVER_ERROR = 'Terjadi kesalahan pada server.';
+
+// Hanya field ini yang boleh ditulis dari request (whitelist, mencegah mass assignment).
+const pickMateriFields = (body = {}) => {
+    const data = {};
+    ['judul', 'mata_kuliah', 'pertemuan', 'status'].forEach((key) => {
+        if (body[key] !== undefined) data[key] = body[key];
+    });
+    return data;
+};
 
 // Fungsi untuk mengekstrak teks dari PDF
 const extractPDFText = async (filePath) => {
@@ -29,7 +41,9 @@ const getStatus = (req, res) => {
 // Mengambil semua materi
 const getMateri = async (req, res) => {
     try {
+        const q = normalizeSearch(req.query && req.query.q);
         const materi = await Materi.findAll({
+            where: buildSearchWhere(q),
             order: [['createdAt', 'DESC']]
         });
 
@@ -37,9 +51,7 @@ const getMateri = async (req, res) => {
 
     } catch (error) {
         console.error("ERROR GET MATERI:", error);
-        res.status(500).json({
-            error: error.message
-        });
+        res.status(500).json({ error: SERVER_ERROR });
     }
 };
 
@@ -58,16 +70,14 @@ const getMateriById = async (req, res) => {
 
     } catch (error) {
         console.error("ERROR GET MATERI BY ID:", error);
-        res.status(500).json({
-            error: error.message
-        });
+        res.status(500).json({ error: SERVER_ERROR });
     }
 };
 
 // Menambahkan materi baru
 const createMateri = async (req, res) => {
     try {
-        const data = { ...req.body };
+        const data = pickMateriFields(req.body);
 
         if (req.file) {
             data.file_dokumen = `/uploads/docs/${req.file.filename}`;
@@ -98,16 +108,14 @@ const createMateri = async (req, res) => {
     } catch (error) {
         console.error("ERROR SAAT SIMPAN MATERI:", error);
 
-        res.status(500).json({
-            error: error.message
-        });
+        res.status(500).json({ error: SERVER_ERROR });
     }
 };
 
 // Memperbarui materi
 const updateMateri = async (req, res) => {
     try {
-        const data = { ...req.body };
+        const data = pickMateriFields(req.body);
 
         if (req.file) {
             data.file_dokumen = `/uploads/docs/${req.file.filename}`;
@@ -143,9 +151,7 @@ const updateMateri = async (req, res) => {
     } catch (error) {
         console.error("ERROR SAAT UPDATE MATERI:", error);
 
-        res.status(500).json({
-            error: error.message
-        });
+        res.status(500).json({ error: SERVER_ERROR });
     }
 };
 
@@ -169,9 +175,7 @@ const deleteMateri = async (req, res) => {
     } catch (error) {
         console.error("ERROR DELETE MATERI:", error);
 
-        res.status(500).json({
-            error: error.message
-        });
+        res.status(500).json({ error: SERVER_ERROR });
     }
 };
 
