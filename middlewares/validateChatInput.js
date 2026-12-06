@@ -1,7 +1,8 @@
 const validateChatInput = (req, res, next) => {
-    const { message } = req.body;
+    const { message } = req.body || {};
 
-    if (!message || message.trim() === '') {
+    // Harus string: mencegah error saat message berupa angka/array/objek.
+    if (typeof message !== 'string' || message.trim() === '') {
         return res.status(400).json({
             success: false,
             message: "Pesan tidak boleh kosong."
