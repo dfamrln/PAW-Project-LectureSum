@@ -28,7 +28,8 @@ describe('apiController.getMateri', () => {
         vi.spyOn(Materi, 'findAll').mockRejectedValue(new Error('DB down'));
         await api.getMateri({}, res);
         expect(res.status).toHaveBeenCalledWith(500);
-        expect(res.json).toHaveBeenCalledWith({ error: 'DB down' });
+        // Pesan error database tidak boleh bocor ke klien.
+        expect(res.json).toHaveBeenCalledWith({ error: 'Terjadi kesalahan pada server.' });
     });
 });
 
@@ -80,7 +81,7 @@ describe('apiController.createMateri', () => {
         vi.spyOn(Materi, 'create').mockRejectedValue(new Error('validation error'));
         await api.createMateri({ body: materiValid }, res);
         expect(res.status).toHaveBeenCalledWith(500);
-        expect(res.json).toHaveBeenCalledWith({ error: 'validation error' });
+        expect(res.json).toHaveBeenCalledWith({ error: 'Terjadi kesalahan pada server.' });
     });
 });
 

@@ -44,7 +44,8 @@ describe('GET /api/materi', () => {
         vi.spyOn(Materi, 'findAll').mockRejectedValue(new Error('DB down'));
         const res = await request(app).get('/api/materi');
         expect(res.status).toBe(500);
-        expect(res.body).toEqual({ error: 'DB down' });
+        // Pesan internal ('DB down') tidak boleh sampai ke klien.
+        expect(res.body).toEqual({ error: 'Terjadi kesalahan pada server.' });
     });
 });
 
@@ -118,7 +119,7 @@ describe('POST /api/materi', () => {
             .attach('dokumen', samplePdf, { contentType: 'application/pdf' });
 
         expect(res.status).toBe(500);
-        expect(res.body).toEqual({ error: 'AI timeout' });
+        expect(res.body).toEqual({ error: 'Terjadi kesalahan pada server.' });
         expect(create).not.toHaveBeenCalled();
     });
 
@@ -131,15 +132,17 @@ describe('POST /api/materi', () => {
             .field('pertemuan', '1')
             .attach('dokumen', Buffer.from('fake'), { filename: 'foto.png', contentType: 'image/png' });
 
-        expect(res.status).toBe(500);
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe('Format tidak didukung. Harap unggah dokumen PDF atau TXT!');
         expect(create).not.toHaveBeenCalled();
     });
 
-    it('500 jika validasi model gagal (data tidak valid)', async () => {
-        vi.spyOn(Materi, 'create').mockRejectedValue(new Error('Validation error: Nilai pertemuan minimal adalah 1'));
+    it('400 jika data tidak valid ditolak validasi server-side (database tidak disentuh)', async () => {
+        const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
         const res = await request(app).post('/api/materi').send({ ...materiValid, pertemuan: 0 });
-        expect(res.status).toBe(500);
-        expect(res.body.error).toContain('Nilai pertemuan minimal adalah 1');
+        expect(res.status).toBe(400);
+        expect(res.body.errors).toEqual([{ field: 'pertemuan', message: 'Pertemuan harus antara 1 dan 100.' }]);
+        expect(create).not.toHaveBeenCalled();
     });
 });
 
@@ -195,7 +198,7 @@ describe('PUT /api/materi/:id', () => {
             .attach('dokumen', samplePdf, { contentType: 'application/pdf' });
 
         expect(res.status).toBe(500);
-        expect(res.body).toEqual({ error: 'AI timeout' });
+        expect(res.body).toEqual({ error: 'Terjadi kesalahan pada server.' });
     });
 });
 

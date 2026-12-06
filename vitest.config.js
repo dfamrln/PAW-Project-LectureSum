@@ -5,6 +5,8 @@ module.exports = {
         include: ['tests/**/*.test.js'],
         setupFiles: ['./tests/setup/test-setup.js'],
         restoreMocks: true,
+        // File test berjalan bergantian: beberapa test menulis ke folder upload yang sama.
+        fileParallelism: false,
         coverage: {
             provider: 'v8',
             reporter: ['text', 'html'],
