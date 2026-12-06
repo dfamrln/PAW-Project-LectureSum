@@ -56,15 +56,26 @@
 
         <section class="content-card">
             <div class="content-card-header">
-                <div><h2>Daftar Materi</h2><p>Materi dikelompokkan berdasarkan mata kuliah.</p></div>
+                <div><h2>Daftar Materi</h2><p><% if (q) { %>Hasil pencarian untuk &ldquo;<strong><%= q %></strong>&rdquo;<% } else { %>Materi dikelompokkan berdasarkan mata kuliah.<% } %></p></div>
+                <form class="search-form" method="get" action="/" role="search">
+                    <input type="search" name="q" value="<%= q %>" maxlength="100" placeholder="Cari judul / mata kuliah" aria-label="Cari materi">
+                    <button type="submit" class="secondary-button">Cari</button>
+                    <% if (q) { %><a href="/" class="secondary-button">Reset</a><% } %>
+                </form>
                 <span class="count-pill"><%= materi.length %> materi</span>
             </div>
 
             <% if (materi.length === 0) { %>
                 <div class="empty-state">
-                    <div class="empty-icon">＋</div><h3>Belum ada materi</h3>
-                    <p>Mulai dengan menambahkan materi perkuliahan pertamamu.</p>
-                    <a href="/form" class="primary-button">Tambah Materi</a>
+                    <% if (q) { %>
+                        <div class="empty-icon">?</div><h3>Tidak ada materi yang cocok</h3>
+                        <p>Tidak ditemukan materi untuk kata kunci &ldquo;<%= q %>&rdquo;.</p>
+                        <a href="/" class="primary-button">Tampilkan semua</a>
+                    <% } else { %>
+                        <div class="empty-icon">＋</div><h3>Belum ada materi</h3>
+                        <p>Mulai dengan menambahkan materi perkuliahan pertamamu.</p>
+                        <a href="/form" class="primary-button">Tambah Materi</a>
+                    <% } %>
                 </div>
             <% } else { %>
                 <div class="table-wrap">
@@ -87,10 +98,10 @@
                                         <td><div class="material-cell"><div class="file-icon"><svg viewBox="0 0 24 24"><path d="M7 3.8h7l4 4v12.4H7z"/><path d="M14 3.8v4h4M10 12h5M10 15.5h5"/></svg></div><div class="material-info"><strong><%= item.judul %></strong><span><%= item.mata_kuliah %></span></div></div></td>
                                         <td class="center-cell"><span class="meeting-number"><%= item.pertemuan %></span></td>
                                         <td><span class="status-badge <%= statusClass %>"><span></span><%= item.status || 'Belum dipelajari' %></span></td>
-                                        <td><% if (item.file_dokumen) { %><a class="source-link" href="<%= item.file_dokumen %>" target="_blank" rel="noopener" title="Buka dokumen sumber" onclick="event.stopPropagation()"><svg viewBox="0 0 24 24"><path d="M7 3.8h7l4 4v12.4H7z"/><path d="M14 3.8v4h4M10 13h5"/></svg><span><%= item.nama_file_asli || item.file_dokumen.split('/').pop() %></span></a><% } else { %><span class="muted-source">Belum ada file</span><% } %></td>
+                                        <td><% if (item.file_dokumen) { %><a class="source-link" href="<%= item.file_dokumen %>" target="_blank" rel="noopener" title="Buka dokumen sumber" ><svg viewBox="0 0 24 24"><path d="M7 3.8h7l4 4v12.4H7z"/><path d="M14 3.8v4h4M10 13h5"/></svg><span><%= item.nama_file_asli || item.file_dokumen.split('/').pop() %></span></a><% } else { %><span class="muted-source">Belum ada file</span><% } %></td>
                                         <td class="actions-cell"><div class="action-group">
-                                            <a href="/form?id=<%= item.id %>" class="icon-action edit-button" title="Edit materi" aria-label="Edit materi" onclick="event.stopPropagation()"><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.2-.9L19 8.3a2.1 2.1 0 0 0-3-3L5.2 16.1z"/></svg></a>
-                                            <button type="button" class="icon-action delete-button" title="Hapus materi" aria-label="Hapus materi" onclick="event.stopPropagation(); hapusMateri('<%= item.id %>')"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5"/></svg></button>
+                                            <a href="/form?id=<%= item.id %>" class="icon-action edit-button" title="Edit materi" aria-label="Edit materi" ><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.2-.9L19 8.3a2.1 2.1 0 0 0-3-3L5.2 16.1z"/></svg></a>
+                                            <button type="button" class="icon-action delete-button js-delete" title="Hapus materi" aria-label="Hapus materi" data-id="<%= item.id %>"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5"/></svg></button>
                                         </div></td>
                                     </tr>
                                 <% }) %>
@@ -104,7 +115,9 @@
         <footer class="page-footer">LectureSum <span>•</span> Kelola materi perkuliahan dengan lebih praktis.</footer>
     </main>
 </div>
-<script>
+<script nonce="<%= locals.cspNonce || '' %>">
+    document.querySelectorAll('.source-link, .edit-button').forEach(el => el.addEventListener('click', event => event.stopPropagation()));
+    document.querySelectorAll('.js-delete').forEach(btn => btn.addEventListener('click', event => { event.stopPropagation(); hapusMateri(btn.dataset.id); }));
     document.querySelectorAll('.material-row.is-clickable').forEach(row => {
         const openRow = () => { window.location.href = row.dataset.href; };
         row.addEventListener('click', openRow);

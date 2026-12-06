@@ -39,19 +39,20 @@
                 </div>
 
                 <form id="materiForm" class="materi-form">
+                    <div id="formError" class="form-error" role="alert" hidden></div>
                     <input type="hidden" id="materiId" value="<%= materi ? materi.id : '' %>">
                     <div class="form-grid">
                         <div class="field-group">
                             <label for="mataKuliah">Mata Kuliah <span>*</span></label>
-                            <input type="text" id="mataKuliah" value="<%= materi ? materi.mata_kuliah : '' %>" placeholder="Contoh: Pemrograman Web" required>
+                            <input type="text" id="mataKuliah" value="<%= materi ? materi.mata_kuliah : '' %>" placeholder="Contoh: Pemrograman Web" maxlength="100" required>
                         </div>
                         <div class="field-group">
                             <label for="pertemuan">Pertemuan <span>*</span></label>
-                            <input type="number" id="pertemuan" value="<%= materi ? materi.pertemuan : '' %>" min="1" placeholder="Contoh: 7" required>
+                            <input type="number" id="pertemuan" value="<%= materi ? materi.pertemuan : '' %>" min="1" max="100" placeholder="Contoh: 7" required>
                         </div>
                         <div class="field-group field-full">
                             <label for="judul">Judul Materi <span>*</span></label>
-                            <input type="text" id="judul" value="<%= materi ? materi.judul : '' %>" placeholder="Masukkan judul materi perkuliahan" required>
+                            <input type="text" id="judul" value="<%= materi ? materi.judul : '' %>" placeholder="Masukkan judul materi perkuliahan" maxlength="150" required>
                         </div>
                         <div class="field-group field-full">
                             <label for="status">Status Materi</label>
@@ -91,7 +92,7 @@
         </main>
     </div>
 
-    <script>
+    <script nonce="<%= locals.cspNonce || '' %>">
         const form = document.getElementById('materiForm');
         const fileInput = document.getElementById('file_dokumen');
         const dropZone = document.getElementById('dropZone');
@@ -116,8 +117,20 @@
             }
         });
 
+        const formError = document.getElementById('formError');
+        function showErrors(messages) {
+            formError.replaceChildren();
+            messages.forEach(text => {
+                const line = document.createElement('div');
+                line.textContent = text;
+                formError.appendChild(line);
+            });
+            formError.hidden = false;
+        }
+
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
+            formError.hidden = true;
             const id = document.getElementById('materiId').value;
             const formData = new FormData();
             formData.append('mata_kuliah', document.getElementById('mataKuliah').value);
@@ -134,10 +147,20 @@
             buttonText.textContent = fileDokumen ? 'AI Sedang Meringkas...' : 'Menyimpan...';
             try {
                 const response = await fetch(id ? `/api/materi/${id}` : '/api/materi', { method: id ? 'PUT' : 'POST', body: formData });
-                if (response.ok) window.location.href = '/';
-                else throw new Error('Gagal menyimpan materi');
+                if (response.ok) { window.location.href = '/'; return; }
+                // Tampilkan pesan validasi dari server (dengan textContent, bukan innerHTML).
+                let messages = ['Gagal menyimpan materi.'];
+                try {
+                    const data = await response.json();
+                    if (Array.isArray(data.errors) && data.errors.length) messages = data.errors.map(item => item.message);
+                    else if (data.message) messages = [data.message];
+                } catch (_) { /* respons bukan JSON */ }
+                showErrors(messages);
+                button.disabled = false;
+                button.classList.remove('is-loading');
+                buttonText.textContent = 'Simpan Materi';
             } catch (error) {
-                alert('Terjadi kesalahan saat memproses data. Periksa koneksi dan coba lagi.');
+                showErrors(['Terjadi kesalahan saat memproses data. Periksa koneksi dan coba lagi.']);
                 button.disabled = false;
                 button.classList.remove('is-loading');
                 buttonText.textContent = 'Simpan Materi';

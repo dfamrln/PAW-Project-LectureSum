@@ -1016,3 +1016,15 @@ html[data-theme="dark"] .course-group-heading em {
     .course-group-heading th { padding: 13px 15px; }
     .course-group-heading th > .course-mark { width: 34px; height: 34px; margin-right: 10px; }
 }
+
+/* ===== Pencarian materi (Week 12) ===== */
+.search-form { display: flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 12px; }
+.search-form input[type="search"] { height: 38px; min-width: 220px; padding: 0 12px; border: 1px solid #cbd2dc; border-radius: 8px; background: #fff; color: inherit; font: inherit; font-size: 14px; }
+.search-form .secondary-button { height: 38px; padding: 0 14px; display: inline-flex; align-items: center; cursor: pointer; text-decoration: none; }
+[data-theme="dark"] .search-form input[type="search"] { background: #121a2b; border-color: #2c3a55; }
+@media (max-width: 720px) { .search-form { width: 100%; margin: 10px 0 0; } .search-form input[type="search"] { flex: 1; min-width: 0; } }
+
+/* ===== Pesan kesalahan validasi dari server (Week 12) ===== */
+.form-error { margin: 0 0 16px; padding: 12px 14px; border: 1px solid #f3b4b4; border-radius: 8px; background: #fff1f1; color: #9b1c1c; font-size: 13px; line-height: 1.6; }
+.form-error[hidden] { display: none; }
+[data-theme="dark"] .form-error { background: #3a1a1f; border-color: #7d2a33; color: #ffb4b4; }
