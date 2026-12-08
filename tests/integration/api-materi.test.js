@@ -216,3 +216,34 @@ describe('DELETE /api/materi/:id', () => {
         expect(res.status).toBe(404);
     });
 });
+
+describe('warna kartu lewat API', () => {
+    it('POST 201 dengan warna valid (disimpan lewat transaksi)', async () => {
+        const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
+        const res = await request(app).post('/api/materi').send({ ...materiValid, warna: 'arang' });
+        expect(res.status).toBe(201);
+        expect(create.mock.calls[0][0].warna).toBe('arang');
+    });
+
+    it('POST 400 untuk warna di luar daftar dan database tidak disentuh', async () => {
+        const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
+        const res = await request(app).post('/api/materi').send({ ...materiValid, warna: 'merah-api' });
+        expect(res.status).toBe(400);
+        expect(res.body.errors.map(e => e.field)).toContain('warna');
+        expect(create).not.toHaveBeenCalled();
+    });
+
+    it('PUT 200 saat hanya mengganti warna', async () => {
+        vi.spyOn(Materi, 'update').mockResolvedValue([1]);
+        vi.spyOn(Materi, 'findByPk').mockResolvedValue({ mata_kuliah: 'Basis Data' });
+        const res = await request(app).put('/api/materi/3').send({ warna: 'ungu' });
+        expect(res.status).toBe(200);
+    });
+
+    it('PUT 400 untuk warna tidak valid', async () => {
+        const update = vi.spyOn(Materi, 'update').mockResolvedValue([1]);
+        const res = await request(app).put('/api/materi/3').send({ warna: 'x' });
+        expect(res.status).toBe(400);
+        expect(update).not.toHaveBeenCalled();
+    });
+});

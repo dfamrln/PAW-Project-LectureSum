@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { sanitizeText } = require('../utils/sanitize');
+const { WARNA_VALID } = require('../utils/warna');
 
 const STATUS_VALID = ['Belum dipelajari', 'Sedang dipelajari', 'Sudah Dipelajari'];
 const LIMITS = {
@@ -73,6 +74,23 @@ const validateStatus = (body, errors, clean) => {
     clean.status = body.status.trim();
 };
 
+// Warna kartu mata kuliah: opsional. String kosong = "otomatis" (disimpan sebagai null).
+const validateWarna = (body, errors, clean) => {
+    if (!hasValue(body.warna)) return;
+    if (typeof body.warna !== 'string') {
+        errors.push({ field: 'warna', message: 'Warna tidak valid.' });
+        return;
+    }
+    const value = body.warna.trim();
+    if (value === '') {
+        clean.warna = null;
+    } else if (WARNA_VALID.includes(value)) {
+        clean.warna = value;
+    } else {
+        errors.push({ field: 'warna', message: `Warna harus salah satu dari: ${WARNA_VALID.join(', ')}.` });
+    }
+};
+
 /**
  * Validasi + sanitasi body materi di sisi server.
  * - create (POST): judul, mata_kuliah, pertemuan wajib diisi.
@@ -90,6 +108,7 @@ const validateMateri = ({ partial = false } = {}) => (req, res, next) => {
     validateText(body, 'mata_kuliah', 'Mata kuliah', LIMITS.mata_kuliah, errors, clean, required);
     validatePertemuan(body, errors, clean, required);
     validateStatus(body, errors, clean);
+    validateWarna(body, errors, clean);
 
     if (req.file && req.file.mimetype === 'application/pdf' && !looksLikePdf(req.file)) {
         errors.push({ field: 'dokumen', message: 'Isi file bukan PDF yang valid.' });

@@ -1,6 +1,8 @@
 const fs = require('fs');
 const { PDFParse } = require('pdf-parse');
+const sequelize = require('../config/appConfig');
 const Materi = require('../models/materiModel');
+const warnaService = require('../services/warna.service');
 const geminiService = require('../services/gemini.service');
 const { formatAiSummary } = require('../utils/helpers');
 const { normalizeSearch, buildSearchWhere } = require('../utils/sanitize');
@@ -10,7 +12,7 @@ const SERVER_ERROR = 'Terjadi kesalahan pada server.';
 // Hanya field ini yang boleh ditulis dari request (whitelist, mencegah mass assignment).
 const pickMateriFields = (body = {}) => {
     const data = {};
-    ['judul', 'mata_kuliah', 'pertemuan', 'status'].forEach((key) => {
+    ['judul', 'mata_kuliah', 'pertemuan', 'status', 'warna'].forEach((key) => {
         if (body[key] !== undefined) data[key] = body[key];
     });
     return data;
@@ -99,7 +101,19 @@ const createMateri = async (req, res) => {
             }
         }
 
-        await Materi.create(data);
+        if (data.warna !== undefined) {
+            // Warna dipilih (atau "otomatis" = null): samakan seluruh materi pada mata kuliah ini,
+            // dalam satu transaksi supaya tidak ada materi yang tertinggal berbeda warna.
+            await sequelize.transaction(async (transaction) => {
+                await Materi.create(data, { transaction });
+                await warnaService.setWarnaKursus(data.mata_kuliah, data.warna, transaction);
+            });
+        } else {
+            // Tidak memilih warna: ikut warna yang sudah dipakai mata kuliah ini (jika ada).
+            const diwarisi = await warnaService.warnaKursus(data.mata_kuliah);
+            if (diwarisi) data.warna = diwarisi;
+            await Materi.create(data);
+        }
 
         res.status(201).json({
             message: "Materi ditambahkan!"
@@ -134,9 +148,29 @@ const updateMateri = async (req, res) => {
             }
         }
 
-        const [updated] = await Materi.update(data, {
-            where: { id: req.params.id }
-        });
+        let updated;
+        if (data.warna !== undefined) {
+            // Warna diubah: berlaku untuk seluruh materi pada mata kuliah yang sama.
+            await sequelize.transaction(async (transaction) => {
+                [updated] = await Materi.update(data, { where: { id: req.params.id }, transaction });
+                if (!updated) return;
+                let namaKursus = data.mata_kuliah;
+                if (namaKursus === undefined) {
+                    const materi = await Materi.findByPk(req.params.id, { transaction });
+                    namaKursus = materi && materi.mata_kuliah;
+                }
+                await warnaService.setWarnaKursus(namaKursus, data.warna, transaction);
+            });
+        } else {
+            // Pindah ke mata kuliah lain tanpa memilih warna: ikut warna mata kuliah tujuan.
+            if (data.mata_kuliah !== undefined) {
+                const diwarisi = await warnaService.warnaKursus(data.mata_kuliah);
+                if (diwarisi) data.warna = diwarisi;
+            }
+            [updated] = await Materi.update(data, {
+                where: { id: req.params.id }
+            });
+        }
 
         if (!updated) {
             return res.status(404).json({

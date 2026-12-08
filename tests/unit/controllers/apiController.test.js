@@ -5,6 +5,8 @@ const nodeRequire = createRequire(import.meta.url);
 const Materi = nodeRequire('../../../models/materiModel');
 const geminiService = nodeRequire('../../../services/gemini.service');
 const api = nodeRequire('../../../controllers/apiController');
+const warnaService = nodeRequire('../../../services/warna.service');
+const sequelize = nodeRequire('../../../config/appConfig');
 
 let res;
 beforeEach(() => { res = createMockRes(); });
@@ -124,5 +126,84 @@ describe('apiController.deleteMateri', () => {
         vi.spyOn(Materi, 'destroy').mockRejectedValue(new Error('x'));
         await api.deleteMateri({ params: { id: '1' } }, res);
         expect(res.status).toHaveBeenCalledWith(500);
+    });
+});
+
+describe('apiController: warna kartu per mata kuliah', () => {
+    it('create dengan warna: transaksi, Materi.create membawa transaction, lalu seluruh mata kuliah disamakan', async () => {
+        const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
+        const data = { ...materiValid, warna: 'ungu' };
+        await api.createMateri({ body: data }, res);
+        expect(sequelize.transaction).toHaveBeenCalledOnce();
+        expect(create).toHaveBeenCalledWith(data, { transaction: { id: 'trx-palsu' } });
+        expect(warnaService.setWarnaKursus).toHaveBeenCalledWith('Pemrograman Web', 'ungu', { id: 'trx-palsu' });
+        expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it('create dengan "otomatis" (null) juga menyamakan mata kuliah ke otomatis', async () => {
+        vi.spyOn(Materi, 'create').mockResolvedValue({});
+        await api.createMateri({ body: { ...materiValid, warna: null } }, res);
+        expect(warnaService.setWarnaKursus).toHaveBeenCalledWith('Pemrograman Web', null, { id: 'trx-palsu' });
+    });
+
+    it('create tanpa warna: mewarisi warna mata kuliah yang sudah ada', async () => {
+        warnaService.warnaKursus.mockResolvedValue('hijau');
+        const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
+        await api.createMateri({ body: materiValid }, res);
+        expect(warnaService.warnaKursus).toHaveBeenCalledWith('Pemrograman Web');
+        expect(create).toHaveBeenCalledWith({ ...materiValid, warna: 'hijau' });
+        expect(sequelize.transaction).not.toHaveBeenCalled();
+    });
+
+    it('create tanpa warna dan mata kuliah baru: warna dibiarkan kosong (otomatis)', async () => {
+        const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
+        await api.createMateri({ body: materiValid }, res);
+        expect(create).toHaveBeenCalledWith(materiValid);
+    });
+
+    it('create: kegagalan menyamakan warna membuat respons 500', async () => {
+        vi.spyOn(Materi, 'create').mockResolvedValue({});
+        warnaService.setWarnaKursus.mockRejectedValue(new Error('gagal'));
+        await api.createMateri({ body: { ...materiValid, warna: 'biru' } }, res);
+        expect(res.status).toHaveBeenCalledWith(500);
+    });
+
+    it('update dengan warna dan mata_kuliah: pakai nama dari body, tanpa findByPk', async () => {
+        const update = vi.spyOn(Materi, 'update').mockResolvedValue([1]);
+        const find = vi.spyOn(Materi, 'findByPk');
+        await api.updateMateri({ params: { id: '4' }, body: { mata_kuliah: 'Basis Data', warna: 'kuning' } }, res);
+        expect(update).toHaveBeenCalledWith({ mata_kuliah: 'Basis Data', warna: 'kuning' }, { where: { id: '4' }, transaction: { id: 'trx-palsu' } });
+        expect(find).not.toHaveBeenCalled();
+        expect(warnaService.setWarnaKursus).toHaveBeenCalledWith('Basis Data', 'kuning', { id: 'trx-palsu' });
+        expect(res.json).toHaveBeenCalledWith({ message: 'Materi diperbarui!' });
+    });
+
+    it('update dengan warna saja: nama mata kuliah diambil dari materinya', async () => {
+        vi.spyOn(Materi, 'update').mockResolvedValue([1]);
+        vi.spyOn(Materi, 'findByPk').mockResolvedValue({ mata_kuliah: 'Jaringan Komputer' });
+        await api.updateMateri({ params: { id: '2' }, body: { warna: null } }, res);
+        expect(warnaService.setWarnaKursus).toHaveBeenCalledWith('Jaringan Komputer', null, { id: 'trx-palsu' });
+    });
+
+    it('update dengan warna untuk id yang tidak ada: 404 dan warna tidak disamakan', async () => {
+        vi.spyOn(Materi, 'update').mockResolvedValue([0]);
+        await api.updateMateri({ params: { id: '99' }, body: { warna: 'biru' } }, res);
+        expect(res.status).toHaveBeenCalledWith(404);
+        expect(warnaService.setWarnaKursus).not.toHaveBeenCalled();
+    });
+
+    it('pindah mata kuliah tanpa memilih warna: ikut warna mata kuliah tujuan', async () => {
+        warnaService.warnaKursus.mockResolvedValue('jingga');
+        const update = vi.spyOn(Materi, 'update').mockResolvedValue([1]);
+        await api.updateMateri({ params: { id: '3' }, body: { mata_kuliah: 'Pemrograman Web' } }, res);
+        expect(update).toHaveBeenCalledWith({ mata_kuliah: 'Pemrograman Web', warna: 'jingga' }, { where: { id: '3' } });
+    });
+
+    it('update status saja tidak menyentuh warna sama sekali', async () => {
+        const update = vi.spyOn(Materi, 'update').mockResolvedValue([1]);
+        await api.updateMateri({ params: { id: '3' }, body: { status: 'Sudah Dipelajari' } }, res);
+        expect(update).toHaveBeenCalledWith({ status: 'Sudah Dipelajari' }, { where: { id: '3' } });
+        expect(warnaService.warnaKursus).not.toHaveBeenCalled();
+        expect(sequelize.transaction).not.toHaveBeenCalled();
     });
 });

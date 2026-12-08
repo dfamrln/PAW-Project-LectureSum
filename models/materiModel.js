@@ -1,6 +1,7 @@
 
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/appConfig');
+const { WARNA_VALID } = require('../utils/warna');
 
 const Materi = sequelize.define('Materi', {
     judul: {
@@ -50,6 +51,15 @@ const Materi = sequelize.define('Materi', {
     ringkasan: {
         type: DataTypes.TEXT,
         allowNull: true
+    },
+
+    // Warna kartu mata kuliah. null = otomatis (dihitung dari nama mata kuliah).
+    warna: {
+        type: DataTypes.STRING(20),
+        allowNull: true,
+        validate: {
+            isIn: [WARNA_VALID]
+        }
     }
 
 }, {

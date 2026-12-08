@@ -139,3 +139,50 @@ describe('validateMateri (update / partial)', () => {
         expect(res.status).toHaveBeenCalledWith(400);
     });
 });
+
+describe('validateMateri (warna kartu)', () => {
+    it('menerima warna dari daftar yang diizinkan', () => {
+        const { req, next } = run({ ...validBody, warna: 'arang' });
+        expect(next).toHaveBeenCalled();
+        expect(req.body.warna).toBe('arang');
+    });
+
+    it('string kosong berarti otomatis dan disimpan sebagai null', () => {
+        const { req, next } = run({ ...validBody, warna: '' });
+        expect(next).toHaveBeenCalled();
+        expect(req.body.warna).toBeNull();
+    });
+
+    it('warna tidak dikirim: tidak ada field warna pada hasil', () => {
+        const { req } = run(validBody);
+        expect('warna' in req.body).toBe(false);
+    });
+
+    it('400 untuk warna di luar daftar (termasuk percobaan injeksi)', () => {
+        for (const warna of ['merah-api', 'red', "biru'; DROP TABLE materi;--", '<script>x</script>']) {
+            const { res, next } = run({ ...validBody, warna });
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(next).not.toHaveBeenCalled();
+            expect(errorsOf(res).map(e => e.field)).toEqual(['warna']);
+        }
+    });
+
+    it('400 jika warna bukan string (array atau objek)', () => {
+        for (const warna of [['biru'], { a: 1 }, 5]) {
+            const { res } = run({ ...validBody, warna });
+            expect(res.status).toHaveBeenCalledWith(400);
+        }
+    });
+
+    it('update: hanya mengirim warna sudah cukup', () => {
+        const { req, next } = run({ warna: 'kuning' }, { partial: true });
+        expect(next).toHaveBeenCalled();
+        expect(req.body).toEqual({ warna: 'kuning' });
+    });
+
+    it('update: warna kosong (otomatis) dihitung sebagai perubahan', () => {
+        const { req, next } = run({ warna: '' }, { partial: true });
+        expect(next).toHaveBeenCalled();
+        expect(req.body).toEqual({ warna: null });
+    });
+});
