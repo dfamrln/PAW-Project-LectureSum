@@ -4,63 +4,34 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= title %></title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23ffd02b'/%3E%3Cpath d='M11 8v13h10' fill='none' stroke='%2314142b' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/dashboard.css">
-  <script src="/js/theme.js" defer></script>
-  <style nonce="<%= locals.cspNonce || '' %>">
-    * { box-sizing: border-box; }
-    body.detail-page { margin:0; min-height:100vh; background:#f1f2f4; color:#172033; font-family:Arial, Helvetica, sans-serif; border-top:18px solid #292929; padding:20px 16px 32px; }
-    .detail-toolbar { width:min(100%, 560px); margin:0 auto 16px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
-    .detail-toolbar a,.detail-toolbar button { display:inline-flex; align-items:center; justify-content:center; min-height:27px; padding:5px 10px; border:1px solid #cbd2dc; border-radius:4px; background:#fff; color:#273244; font-size:10px; text-decoration:none; cursor:pointer; }
-    .detail-actions { display:flex; gap:6px; align-items:center; }
-    .detail-toolbar .pdf-original { color:#2454a6; border-color:#9bb8e8; }
-    .detail-toolbar .print-btn { background:#202b3c; border-color:#202b3c; color:#fff; font-weight:600; }
-    .detail-paper { width:min(100%,560px); min-height:790px; margin:0 auto; padding:36px 35px 28px; background:#fff; border:1px solid #d9dde3; box-shadow:0 2px 5px #00000012; }
-    .detail-kicker { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:7px; color:#69717d; font-size:7px; text-transform:uppercase; letter-spacing:.25px; }
-    .detail-status { color:#b7791f; white-space:nowrap; }
-    .detail-title { margin:0 0 10px; color:#111827; font-size:19px; line-height:1.2; font-weight:700; }
-    .detail-meta { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px 11px; border:1px solid #dfe3e8; border-radius:3px; background:#fafafa; color:#536071; font-size:8px; }
-    .detail-meta strong { color:#283447; font-weight:500; }
-    .detail-divider { border:0; border-top:1px solid #252525; margin:14px 0 22px; }
-    .detail-content { color:#30343b; font-size:9px; line-height:1.62; overflow-wrap:anywhere; }
-    .detail-content h1,.detail-content h2,.detail-content h3 { color:#172033; font-size:11px; line-height:1.4; margin:17px 0 8px; font-weight:700; }
-    .detail-content h1:first-child,.detail-content h2:first-child,.detail-content h3:first-child { margin-top:0; }
-    .detail-content p { margin:0 0 9px; }
-    .detail-content ul,.detail-content ol { margin:5px 0 10px; padding-left:19px; }
-    .detail-content li { padding-left:1px; margin:3px 0; }
-    .detail-content strong { font-weight:700; color:#202936; }
-    .detail-content em { font-style:italic; }
-    .detail-content blockquote { margin:8px 0; padding-left:10px; border-left:2px solid #d8dee8; color:#596273; }
-    .detail-content table { display:none; }
-    .detail-empty { padding:18px 0; color:#777; font-size:10px; }
-    .detail-footer { display:flex; justify-content:space-between; gap:10px; margin-top:22px; padding-top:9px; border-top:1px solid #d9dde3; color:#9aa0a8; font-size:7px; }
-    @media(max-width:600px) { body.detail-page{padding:12px 10px 24px}.detail-paper{padding:25px 20px;min-height:0}.detail-toolbar{align-items:flex-start}.detail-toolbar a,.detail-toolbar button{font-size:9px;padding:5px 7px}.detail-kicker{font-size:6px}.detail-meta{font-size:8px} }
-    @media print { @page{size:A4;margin:12mm} body.detail-page{background:#fff;border:0;padding:0}.detail-toolbar{display:none!important}.detail-paper{width:100%;min-height:0;border:0;box-shadow:none;padding:0}.detail-content{font-size:10pt}.detail-content h1,.detail-content h2,.detail-content h3{font-size:12pt}.detail-footer{break-inside:avoid} }
-  </style>
 </head>
 <body class="detail-page">
-  <nav class="detail-toolbar no-print">
-    <a href="/">&larr; Kembali ke Dashboard</a>
+  <%
+    const kodeStatus = materi.status === 'Sudah Dipelajari' ? 'sudah' : materi.status === 'Sedang dipelajari' ? 'sedang' : 'belum';
+  %>
+  <div class="app-shell">
+  <nav class="detail-bar no-print">
+    <a class="back-link" href="/"><span aria-hidden="true">←</span> Kembali ke dashboard</a>
     <div class="detail-actions">
-      <button class="theme-switch" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="Ganti tema" title="Ganti tema">
-        <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.8"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
-        <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M20.5 14.1A8.5 8.5 0 0 1 9.9 3.5 8.7 8.7 0 1 0 20.5 14.1Z"/></svg>
-        <span class="switch-track"><span class="switch-thumb"></span></span>
+      <button class="theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="Ganti ke tema gelap" title="Ganti tema">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.9 8.9 0 1 0 11 11Z"/></svg>
       </button>
-      <% if (materi.file_dokumen) { %><a class="pdf-original" href="<%= materi.file_dokumen %>" target="_blank" rel="noopener">Unduh PDF Asli</a><% } %>
-      <button class="print-btn" id="printBtn" type="button">Cetak / Simpan PDF</button>
+      <% if (materi.file_dokumen) { %><a class="secondary-button pdf-original" href="<%= materi.file_dokumen %>" target="_blank" rel="noopener">Unduh dokumen asli</a><% } %>
+      <button class="primary-button print-btn" id="printBtn" type="button">Cetak atau simpan PDF</button>
     </div>
   </nav>
 
   <main class="detail-paper">
     <header>
-      <div class="detail-kicker">
-        <span>LECTURESUM • RINGKASAN MATERI PERKULIAHAN</span>
-        <span class="detail-status">STATUS: <%= (materi.status || 'Belum dipelajari').toUpperCase() %></span>
-      </div>
+      <span class="detail-course warna-<%= locals.warna || 'arang' %>"><%= materi.mata_kuliah %></span>
       <h1 class="detail-title"><%= materi.judul %></h1>
       <div class="detail-meta">
-        <div>Mata Kuliah: <strong><%= materi.mata_kuliah %></strong></div>
-        <div>Pertemuan Ke: <strong><%= materi.pertemuan %></strong></div>
+        <span>Pertemuan <strong><%= materi.pertemuan %></strong></span>
+        <span class="status-chip status-<%= kodeStatus %>"><%= materi.status || 'Belum dipelajari' %></span>
       </div>
     </header>
     <hr class="detail-divider">
@@ -77,6 +48,7 @@
       <span><%= new Date(materi.updatedAt || Date.now()).toLocaleDateString('id-ID', { day:'numeric', month:'long', year:'numeric' }) %></span>
     </footer>
   </main>
+  </div>
 
   <script nonce="<%= locals.cspNonce || '' %>">
     // Markdown ringan tanpa ketergantungan CDN, agar isi tetap muncul saat offline.
@@ -85,6 +57,7 @@
     }
     function inlineFormat(value) {
       return escapeHTML(value)
+        .replace(/`([^`]+)`/g,'<code>$1</code>')
         .replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')
         .replace(/__(.+?)__/g,'<strong>$1</strong>')
         .replace(/\*(.+?)\*/g,'<em>$1</em>')

@@ -4,47 +4,41 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><%= title %></title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23ffd02b'/%3E%3Cpath d='M11 8v13h10' fill='none' stroke='%2314142b' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <script src="/js/theme.js"></script>
     <link rel="stylesheet" href="/css/dashboard.css">
-    <script src="/js/theme.js" defer></script>
 </head>
 <body>
     <div class="app-shell">
         <header class="topbar">
-            <a class="brand" href="/" aria-label="LectureSum beranda">
-                <span class="brand-mark">L</span>
-                <span>Lecture<span class="brand-light">Sum</span></span>
+            <a class="brand" href="/" aria-label="LectureSum, beranda">
+                <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4v13a3 3 0 0 0 3 3h7"/><path d="M11 8h6M11 12h4"/></svg></span>
+                LectureSum
             </a>
             <div class="topbar-actions">
-                <span class="workspace-label"><span class="online-dot"></span> Ruang Mahasiswa</span>
-                <button class="theme-switch" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="Aktifkan tema gelap" title="Ganti tema">
-                    <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.8"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
-                    <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M20.5 14.1A8.5 8.5 0 0 1 9.9 3.5 8.7 8.7 0 1 0 20.5 14.1Z"/></svg>
-                    <span class="switch-track"><span class="switch-thumb"></span></span>
+                <button class="theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="Ganti ke tema gelap" title="Ganti tema">
+                    <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+                    <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.9 8.9 0 1 0 11 11Z"/></svg>
                 </button>
             </div>
         </header>
 
         <main class="form-page">
             <a href="/" class="back-link"><span aria-hidden="true">←</span> Kembali ke dashboard</a>
-            <section class="form-card">
-                <div class="form-heading">
-                    <div class="form-heading-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-                    </div>
-                    <div>
-                        <p class="eyebrow">MANAJEMEN PERKULIAHAN</p>
-                        <h1><%= materi ? 'Edit Materi' : 'Tambah Materi Baru' %></h1>
-                        <p class="page-subtitle">Lengkapi informasi materi dan unggah dokumen perkuliahan.</p>
-                    </div>
-                </div>
+            <div class="form-head">
+                <h1><%= materi ? 'Edit Materi' : 'Tambah Materi Baru' %></h1>
+                <p class="page-subtitle">Isi data materi dan unggah dokumennya. Ringkasan dibuat otomatis setelah disimpan.</p>
+            </div>
 
+            <section class="form-card">
                 <form id="materiForm" class="materi-form">
                     <div id="formError" class="form-error" role="alert" hidden></div>
                     <input type="hidden" id="materiId" value="<%= materi ? materi.id : '' %>">
                     <div class="form-grid">
                         <div class="field-group">
                             <label for="mataKuliah">Mata Kuliah <span>*</span></label>
-                            <input type="text" id="mataKuliah" value="<%= materi ? materi.mata_kuliah : '' %>" placeholder="Contoh: Pemrograman Web" maxlength="100" required>
+                            <input type="text" id="mataKuliah" value="<%= materi ? materi.mata_kuliah : '' %>" placeholder="Contoh: Pemrograman Web" maxlength="100" list="daftarKursus" autocomplete="off" required>
+                            <datalist id="daftarKursus"></datalist>
                         </div>
                         <div class="field-group">
                             <label for="pertemuan">Pertemuan <span>*</span></label>
@@ -63,19 +57,42 @@
                             </select>
                             <small class="field-hint">Atur progres belajar materi ini.</small>
                         </div>
+                        <%
+                            // Pilihan warna harus sama dengan WARNA_VALID di utils/warna.js.
+                            const pilihanWarna = [
+                                ['biru', 'Biru'], ['kuning', 'Kuning'], ['jingga', 'Jingga'], ['hijau', 'Hijau'],
+                                ['merah-muda', 'Merah muda'], ['ungu', 'Ungu'], ['arang', 'Arang (gelap)']
+                            ];
+                            const warnaAwal = materi && pilihanWarna.some(([kunci]) => kunci === materi.warna) ? materi.warna : '';
+                        %>
+                        <fieldset class="swatches field-full" id="warnaGroup">
+                            <legend>Warna kartu mata kuliah</legend>
+                            <div class="swatch-list">
+                                <label class="swatch swatch-auto">
+                                    <input type="radio" name="warna" value="" <%= warnaAwal === '' ? 'checked' : '' %>>
+                                    <span class="swatch-face"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Otomatis</span>
+                                </label>
+                                <% pilihanWarna.forEach(([kunci, nama]) => { %>
+                                    <label class="swatch warna-<%= kunci %>">
+                                        <input type="radio" name="warna" value="<%= kunci %>" aria-label="<%= nama %>" <%= warnaAwal === kunci ? 'checked' : '' %>>
+                                        <span class="swatch-face" title="<%= nama %>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+                                    </label>
+                                <% }) %>
+                            </div>
+                            <small class="field-hint" id="warnaHint">Warna berlaku untuk semua materi di mata kuliah yang sama. Pilih Otomatis agar warnanya dipilihkan.</small>
+                        </fieldset>
                     </div>
 
                     <div class="upload-section">
                         <div class="upload-heading">
-                            <div class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v5h14v-5"/></svg></div>
-                            <div><label for="file_dokumen">Dokumen Materi <span>*</span></label><p>Unggah dokumen untuk diproses dan diringkas oleh Gemini AI.</p></div>
+                            <label for="file_dokumen">Dokumen Materi <span>*</span></label>
+                            <p>PDF atau TXT, maksimal 10 MB. Isinya diringkas oleh AI.</p>
                         </div>
                         <label class="drop-zone" id="dropZone" for="file_dokumen">
                             <input type="file" id="file_dokumen" accept=".pdf,.txt,application/pdf,text/plain">
-                            <span class="drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v5h14v-5"/></svg></span>
                             <strong id="fileName">Klik untuk memilih dokumen</strong>
                             <span class="drop-caption">atau tarik file ke area ini</span>
-                            <span class="file-format">Format PDF atau TXT</span>
+                            <span class="file-format">PDF atau TXT</span>
                         </label>
                         <% if(materi && materi.file_dokumen) { %>
                             <p class="existing-file">Dokumen tersimpan: <strong><%= materi.nama_file_asli || materi.file_dokumen.split('/').pop() %></strong></p>
@@ -84,11 +101,10 @@
 
                     <div class="form-actions">
                         <a href="/" class="secondary-button">Batal</a>
-                        <button type="submit" class="primary-button form-submit"><span id="btnText">Simpan Materi</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+                        <button type="submit" class="primary-button form-submit"><span id="btnText">Simpan Materi</span></button>
                     </div>
                 </form>
             </section>
-            <p class="form-footnote">LectureSum <span>•</span> Kelola materi perkuliahan dengan lebih praktis.</p>
         </main>
     </div>
 
@@ -117,6 +133,41 @@
             }
         });
 
+        // Warna kartu melekat pada mata kuliah. Daftar mata kuliah dan warnanya diambil dari API,
+        // lalu dipakai untuk saran nama (datalist) dan untuk mengisi pilihan warna secara otomatis.
+        const warnaRadios = Array.from(document.querySelectorAll('input[name="warna"]'));
+        const warnaHint = document.getElementById('warnaHint');
+        const mataKuliahInput = document.getElementById('mataKuliah');
+        const kursusWarna = new Map();
+        let warnaDiubahUser = false;
+
+        const pilihWarna = value => warnaRadios.forEach(radio => { radio.checked = radio.value === value; });
+        const kunciKursus = nama => nama.trim().toLowerCase();
+        const sesuaikanWarnaDenganKursus = () => {
+            if (warnaDiubahUser) return;
+            const nama = mataKuliahInput.value;
+            const warna = kursusWarna.get(kunciKursus(nama));
+            if (warna) {
+                pilihWarna(warna);
+                warnaHint.textContent = 'Mengikuti warna mata kuliah \u201C' + nama.trim() + '\u201D yang sudah ada. Mengubahnya akan mengubah warna semua materinya.';
+            }
+        };
+        warnaRadios.forEach(radio => radio.addEventListener('change', () => { warnaDiubahUser = true; }));
+        mataKuliahInput.addEventListener('input', sesuaikanWarnaDenganKursus);
+
+        fetch('/api/materi').then(response => response.ok ? response.json() : []).then(daftar => {
+            const namaTampil = new Map();
+            daftar.forEach(item => {
+                if (!item || typeof item.mata_kuliah !== 'string') return;
+                const kunci = kunciKursus(item.mata_kuliah);
+                if (!namaTampil.has(kunci)) namaTampil.set(kunci, item.mata_kuliah.trim());
+                if (item.warna && !kursusWarna.has(kunci)) kursusWarna.set(kunci, item.warna);
+            });
+            const datalist = document.getElementById('daftarKursus');
+            namaTampil.forEach(nama => { const option = document.createElement('option'); option.value = nama; datalist.appendChild(option); });
+            sesuaikanWarnaDenganKursus();
+        }).catch(() => { /* tanpa saran nama, form tetap bisa dipakai */ });
+
         const formError = document.getElementById('formError');
         function showErrors(messages) {
             formError.replaceChildren();
@@ -137,6 +188,11 @@
             formData.append('pertemuan', document.getElementById('pertemuan').value);
             formData.append('judul', document.getElementById('judul').value);
             formData.append('status', document.getElementById('status').value);
+            // Warna dikirim hanya jika dipilih sendiri. Jika tidak, server mengikuti warna mata kuliah itu.
+            if (warnaDiubahUser) {
+                const dipilih = warnaRadios.find(radio => radio.checked);
+                formData.append('warna', dipilih ? dipilih.value : '');
+            }
             const fileDokumen = fileInput.files[0];
             if (fileDokumen) formData.append('dokumen', fileDokumen);
 

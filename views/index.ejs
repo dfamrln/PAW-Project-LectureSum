@@ -4,135 +4,184 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><%= title %></title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='16' fill='%23ffd02b'/%3E%3Cpath d='M11 8v13h10' fill='none' stroke='%2314142b' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <script src="/js/theme.js"></script>
     <link rel="stylesheet" href="/css/dashboard.css">
-    <script src="/js/theme.js" defer></script>
 </head>
 <body>
+<%
+    const total = materi.length;
+    const jumlah = { sudah: 0, sedang: 0, belum: 0 };
+    materi.forEach(item => {
+        if (item.status === 'Sudah Dipelajari') jumlah.sudah += 1;
+        else if (item.status === 'Sedang dipelajari') jumlah.sedang += 1;
+        else jumlah.belum += 1;
+    });
+%>
 <div class="app-shell">
     <header class="topbar">
-        <a class="brand" href="/" aria-label="LectureSum beranda">
-            <span class="brand-mark">L</span><span>Lecture<span class="brand-light">Sum</span></span>
+        <a class="brand" href="/" aria-label="LectureSum, beranda">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4v13a3 3 0 0 0 3 3h7"/><path d="M11 8h6M11 12h4"/></svg></span>
+            LectureSum
         </a>
         <div class="topbar-actions">
-            <span class="workspace-label"><span class="online-dot"></span> Ruang Mahasiswa</span>
-            <button class="theme-switch" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="Aktifkan tema gelap" title="Ganti tema">
-                <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.8"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
-                <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M20.5 14.1A8.5 8.5 0 0 1 9.9 3.5 8.7 8.7 0 1 0 20.5 14.1Z"/></svg>
-                <span class="switch-track"><span class="switch-thumb"></span></span>
+            <button class="theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" aria-label="Ganti ke tema gelap" title="Ganti tema">
+                <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
+                <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 14.6A8.6 8.6 0 0 1 9.4 3.6a8.9 8.9 0 1 0 11 11Z"/></svg>
             </button>
+            <a href="/form" class="primary-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Tambah materi</a>
         </div>
     </header>
 
-    <main class="main-content">
-        <section class="welcome-row">
-            <div>
-                <p class="eyebrow">WORKSPACE / MATERI KULIAH</p>
-                <h1>Dashboard Materi</h1>
-                <p class="page-subtitle">Kelola dokumen, ringkasan AI, dan progres perkuliahan dalam satu tempat.</p>
-            </div>
-            <a href="/form" class="primary-button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Tambah Materi
-            </a>
-        </section>
+    <main>
+        <section class="page-head">
+            <h1 class="hero-title">Materi kuliah</h1>
+            <p class="page-subtitle">
+                <% if (q) { %>
+                    <%= total %> hasil untuk “<%= q %>”. <a href="/">Tampilkan semua</a>
+                <% } else if (total === 0) { %>
+                    Belum ada materi yang tersimpan.
+                <% } else { %>
+                    <%= total %> materi dari <%= kelompokMateri.length %> mata kuliah.
+                <% } %>
+            </p>
 
-        <section class="stats-grid" aria-label="Ringkasan materi">
-            <article class="stat-card">
-                <div class="stat-icon total-icon"><svg viewBox="0 0 24 24"><path d="M7 3.8h7l4 4v12.4H7z"/><path d="M14 3.8v4h4M10 12h5M10 15.5h5"/></svg></div>
-                <div><p>Total materi</p><strong><%= materi.length %></strong></div><span class="stat-note">Tersimpan</span>
-            </article>
-            <article class="stat-card">
-                <div class="stat-icon published-icon"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.3 4.2L19 7"/></svg></div>
-                <div><p>Sudah dipelajari</p><strong><%= materi.filter(item => item.status === 'Sudah Dipelajari').length %></strong></div><span class="stat-note">Selesai</span>
-            </article>
-            <article class="stat-card">
-                <div class="stat-icon progress-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg></div>
-                <div><p>Sedang dipelajari</p><strong><%= materi.filter(item => item.status === 'Sedang dipelajari').length %></strong></div><span class="stat-note">Dalam proses</span>
-            </article>
-            <article class="stat-card">
-                <div class="stat-icon draft-icon"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.3 4.2L19 7"/></svg></div>
-                <div><p>Belum dipelajari</p><strong><%= materi.filter(item => item.status === 'Belum dipelajari').length %></strong></div><span class="stat-note">Perlu dipelajari</span>
-            </article>
-        </section>
+            <form class="search-form" action="/" method="get" role="search">
+                <label class="sr-only" for="cari">Cari materi</label>
+                <input type="search" id="cari" name="q" value="<%= q %>" placeholder="Cari judul atau mata kuliah" maxlength="100">
+                <button type="submit">Cari</button>
+            </form>
 
-        <section class="content-card">
-            <div class="content-card-header">
-                <div><h2>Daftar Materi</h2><p><% if (q) { %>Hasil pencarian untuk &ldquo;<strong><%= q %></strong>&rdquo;<% } else { %>Materi dikelompokkan berdasarkan mata kuliah.<% } %></p></div>
-                <form class="search-form" method="get" action="/" role="search">
-                    <input type="search" name="q" value="<%= q %>" maxlength="100" placeholder="Cari judul / mata kuliah" aria-label="Cari materi">
-                    <button type="submit" class="secondary-button">Cari</button>
-                    <% if (q) { %><a href="/" class="secondary-button">Reset</a><% } %>
-                </form>
-                <span class="count-pill"><%= materi.length %> materi</span>
-            </div>
+            <% if (total > 0) { %>
+                <ul class="tally" aria-label="Ringkasan progres belajar">
+                    <li class="t-sudah"><strong><%= jumlah.sudah %></strong> sudah dipelajari</li>
+                    <li class="t-sedang"><strong><%= jumlah.sedang %></strong> sedang dipelajari</li>
+                    <li class="t-belum"><strong><%= jumlah.belum %></strong> belum dipelajari</li>
+                </ul>
+            <% } %>
 
-            <% if (materi.length === 0) { %>
-                <div class="empty-state">
-                    <% if (q) { %>
-                        <div class="empty-icon">?</div><h3>Tidak ada materi yang cocok</h3>
-                        <p>Tidak ditemukan materi untuk kata kunci &ldquo;<%= q %>&rdquo;.</p>
-                        <a href="/" class="primary-button">Tampilkan semua</a>
-                    <% } else { %>
-                        <div class="empty-icon">＋</div><h3>Belum ada materi</h3>
-                        <p>Mulai dengan menambahkan materi perkuliahan pertamamu.</p>
-                        <a href="/form" class="primary-button">Tambah Materi</a>
-                    <% } %>
+            <% if (kelompokMateri.length > 1) { %>
+                <div class="course-filter" role="group" aria-label="Filter mata kuliah">
+                    <button type="button" class="chip" data-filter="semua" aria-pressed="true">Semua mapel <b><%= total %></b></button>
+                    <% kelompokMateri.forEach((kelompok, index) => { %>
+                        <button type="button" class="chip warna-<%= kelompok.warna %>" data-filter="k<%= index %>" aria-pressed="false"><span class="chip-dot" aria-hidden="true"></span><%= kelompok.nama %> <b><%= kelompok.items.length %></b></button>
+                    <% }) %>
                 </div>
-            <% } else { %>
-                <div class="table-wrap">
-                    <table class="materials-table">
-                        <thead><tr>
-                            <th>Judul Materi</th>
-                            <th class="center-cell">Pertemuan</th>
-                            <th>Status</th>
-                            <th>Sumber</th>
-                            <th class="action-heading"><span class="sr-only">Aksi</span></th>
-                        </tr></thead>
-                        <% kelompokMateri.forEach(kelompok => { %>
-                            <tbody class="course-group">
-                                <tr class="course-group-heading"><th colspan="5"><span class="course-mark"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 5.5v15M8 7h8M8 10.5h7"/></svg></span><span><small>MATA KULIAH</small><strong><%= kelompok.nama %></strong></span><em><%= kelompok.items.length %> materi</em></th></tr>
-                                <% kelompok.items.forEach(item => {
-                                    const statusClass = item.status === 'Sudah Dipelajari' ? 'status-done' : item.status === 'Sedang dipelajari' ? 'status-progress' : 'status-not-started';
-                                    const canOpen = Boolean(item.ringkasan);
-                                %>
-                                    <tr class="material-row <%= canOpen ? 'is-clickable' : '' %>" <% if (canOpen) { %>data-href="/materi/<%= encodeURIComponent(item.id) %>" tabindex="0" role="link" aria-label="Buka ringkasan <%= item.judul %>"<% } %>>
-                                        <td><div class="material-cell"><div class="file-icon"><svg viewBox="0 0 24 24"><path d="M7 3.8h7l4 4v12.4H7z"/><path d="M14 3.8v4h4M10 12h5M10 15.5h5"/></svg></div><div class="material-info"><strong><%= item.judul %></strong><span><%= item.mata_kuliah %></span></div></div></td>
-                                        <td class="center-cell"><span class="meeting-number"><%= item.pertemuan %></span></td>
-                                        <td><span class="status-badge <%= statusClass %>"><span></span><%= item.status || 'Belum dipelajari' %></span></td>
-                                        <td><% if (item.file_dokumen) { %><a class="source-link" href="<%= item.file_dokumen %>" target="_blank" rel="noopener" title="Buka dokumen sumber" ><svg viewBox="0 0 24 24"><path d="M7 3.8h7l4 4v12.4H7z"/><path d="M14 3.8v4h4M10 13h5"/></svg><span><%= item.nama_file_asli || item.file_dokumen.split('/').pop() %></span></a><% } else { %><span class="muted-source">Belum ada file</span><% } %></td>
-                                        <td class="actions-cell"><div class="action-group">
-                                            <a href="/form?id=<%= item.id %>" class="icon-action edit-button" title="Edit materi" aria-label="Edit materi" ><svg viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l4.2-.9L19 8.3a2.1 2.1 0 0 0-3-3L5.2 16.1z"/></svg></a>
-                                            <button type="button" class="icon-action delete-button js-delete" title="Hapus materi" aria-label="Hapus materi" data-id="<%= item.id %>"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5"/></svg></button>
-                                        </div></td>
-                                    </tr>
-                                <% }) %>
-                            </tbody>
-                        <% }) %>
-                    </table>
-                </div>
-                <p class="table-hint"><span>ⓘ</span> Pilih materi yang memiliki ringkasan untuk membukanya.</p>
             <% } %>
         </section>
-        <footer class="page-footer">LectureSum <span>•</span> Kelola materi perkuliahan dengan lebih praktis.</footer>
+
+        <% if (total === 0) { %>
+            <section class="empty-state">
+                <h2><%= q ? 'Tidak ada materi yang cocok' : 'Belum ada materi' %></h2>
+                <p><%= q ? 'Coba kata kunci lain, atau tampilkan semua materi.' : 'Tambahkan materi pertamamu dan biarkan AI membuat ringkasannya.' %></p>
+                <% if (q) { %><a href="/" class="secondary-button">Tampilkan semua</a><% } else { %><a href="/form" class="primary-button">Tambah materi</a><% } %>
+            </section>
+        <% } else { %>
+            <section class="materi-grid" aria-label="Daftar materi">
+                <% kelompokMateri.forEach((kelompok, index) => {
+                    kelompok.items.forEach(item => {
+                        const kode = item.status === 'Sudah Dipelajari' ? 'sudah' : item.status === 'Sedang dipelajari' ? 'sedang' : 'belum';
+                        const namaStatus = kode === 'sudah' ? 'Sudah dipelajari' : kode === 'sedang' ? 'Sedang dipelajari' : 'Belum dipelajari';
+                        const adaRingkasan = Boolean(item.ringkasan);
+                %>
+                    <article class="materi-card warna-<%= kelompok.warna %><%= adaRingkasan ? ' is-clickable' : '' %>" data-course="k<%= index %>"<% if (adaRingkasan) { %> data-href="/materi/<%= encodeURIComponent(item.id) %>"<% } %>>
+                        <span class="card-course" title="<%= kelompok.nama %>"><%= kelompok.nama %></span>
+                        <span class="card-status status-<%= kode %>" title="<%= namaStatus %>"><%= kode === 'sudah' ? 'Sudah' : kode === 'sedang' ? 'Sedang' : 'Belum' %><span class="sr-only"> dipelajari</span></span>
+                        <h2 class="card-title">
+                            <% if (adaRingkasan) { %><a href="/materi/<%= encodeURIComponent(item.id) %>"><%= item.judul %></a><% } else { %><%= item.judul %><% } %>
+                        </h2>
+                        <p class="card-meta"><span>Pertemuan <%= item.pertemuan %></span><% if (!adaRingkasan) { %><em>Ringkasan belum ada</em><% } %></p>
+                        <div class="card-foot">
+                            <% if (item.file_dokumen) { %>
+                                <a class="card-file" href="<%= item.file_dokumen %>" target="_blank" rel="noopener" title="Buka dokumen sumber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.8h7l4 4v12.4H7z"/><path d="M14 3.8v4h4M10 13h5"/></svg><span><%= item.nama_file_asli || item.file_dokumen.split('/').pop() %></span></a>
+                            <% } else { %>
+                                <span class="card-file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.8h7l4 4v12.4H7z"/><path d="M14 3.8v4h4"/></svg><span>Belum ada file</span></span>
+                            <% } %>
+                            <div class="action-group">
+                                <a href="/form?id=<%= item.id %>" class="icon-action edit-button" title="Edit materi" aria-label="Edit <%= item.judul %>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.9L19 8.3a2.1 2.1 0 0 0-3-3L5.2 16.1z"/></svg></a>
+                                <button type="button" class="icon-action delete-button js-delete" title="Hapus materi" aria-label="Hapus <%= item.judul %>" data-id="<%= item.id %>" data-judul="<%= item.judul %>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5"/></svg></button>
+                            </div>
+                        </div>
+                    </article>
+                <% }) }) %>
+            </section>
+        <% } %>
     </main>
 </div>
+
+<dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <form method="dialog">
+        <div class="confirm-body">
+            <div class="confirm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5"/></svg></div>
+            <div>
+                <h2 class="confirm-title" id="confirmTitle">Hapus materi ini?</h2>
+                <p class="confirm-text" id="confirmText"></p>
+                <p class="confirm-error" id="confirmError" role="alert" hidden></p>
+            </div>
+        </div>
+        <div class="confirm-actions">
+            <button type="submit" value="cancel" class="secondary-button" id="confirmCancel" autofocus>Batal</button>
+            <button type="button" class="primary-button danger-button" id="confirmOk">Hapus materi</button>
+        </div>
+    </form>
+</dialog>
 <script nonce="<%= locals.cspNonce || '' %>">
-    document.querySelectorAll('.source-link, .edit-button').forEach(el => el.addEventListener('click', event => event.stopPropagation()));
-    document.querySelectorAll('.js-delete').forEach(btn => btn.addEventListener('click', event => { event.stopPropagation(); hapusMateri(btn.dataset.id); }));
-    document.querySelectorAll('.material-row.is-clickable').forEach(row => {
-        const openRow = () => { window.location.href = row.dataset.href; };
-        row.addEventListener('click', openRow);
-        row.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openRow(); }
+    // Filter mata kuliah: menyembunyikan kartu yang bukan milik mata kuliah terpilih.
+    const chips = document.querySelectorAll('.chip[data-filter]');
+    chips.forEach(chip => chip.addEventListener('click', () => {
+        chips.forEach(other => other.setAttribute('aria-pressed', String(other === chip)));
+        const pilihan = chip.dataset.filter;
+        document.querySelectorAll('.materi-card').forEach(card => {
+            card.hidden = pilihan !== 'semua' && card.dataset.course !== pilihan;
+        });
+    }));
+
+    // Klik di mana saja pada kartu membuka ringkasan, kecuali klik pada tautan atau tombol di dalamnya.
+    document.querySelectorAll('.materi-card.is-clickable').forEach(card => {
+        card.addEventListener('click', event => {
+            if (event.target.closest('a, button')) return;
+            window.location.href = card.dataset.href;
         });
     });
-    async function hapusMateri(id) {
-        if (!confirm('Yakin ingin menghapus materi ini?')) return;
+
+    // Dialog konfirmasi hapus (menggantikan confirm() bawaan browser).
+    const dialog = document.getElementById('confirmDialog');
+    const dialogText = document.getElementById('confirmText');
+    const dialogError = document.getElementById('confirmError');
+    const okButton = document.getElementById('confirmOk');
+    const cancelButton = document.getElementById('confirmCancel');
+    let pendingId = null;
+
+    document.querySelectorAll('.js-delete').forEach(btn => btn.addEventListener('click', () => {
+        pendingId = btn.dataset.id;
+        dialogText.textContent = '';
+        const name = document.createElement('strong');
+        name.textContent = '“' + btn.dataset.judul + '”';
+        dialogText.append(name, ' akan dihapus beserta ringkasannya. Tindakan ini tidak bisa dibatalkan.');
+        dialogError.hidden = true;
+        okButton.disabled = false; cancelButton.disabled = false;
+        okButton.textContent = 'Hapus materi';
+        dialog.showModal();
+    }));
+
+    // Klik di luar kotak dialog (pada latar gelap) menutupnya.
+    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+
+    okButton.addEventListener('click', async () => {
+        if (pendingId === null) return;
+        okButton.disabled = true; cancelButton.disabled = true;
+        okButton.textContent = 'Menghapus…';
         try {
-            const response = await fetch(`/api/materi/${id}`, { method: 'DELETE' });
-            if (response.ok) window.location.reload();
-            else alert('Materi gagal dihapus. Silakan coba lagi.');
-        } catch (error) { alert('Tidak dapat terhubung ke server.'); }
-    }
+            const response = await fetch('/api/materi/' + encodeURIComponent(pendingId), { method: 'DELETE' });
+            if (response.ok) { window.location.reload(); return; }
+            dialogError.textContent = 'Materi gagal dihapus. Silakan coba lagi.';
+        } catch (error) {
+            dialogError.textContent = 'Tidak dapat terhubung ke server.';
+        }
+        dialogError.hidden = false;
+        okButton.disabled = false; cancelButton.disabled = false;
+        okButton.textContent = 'Coba lagi';
+    });
 </script>
 </body>
 </html>
