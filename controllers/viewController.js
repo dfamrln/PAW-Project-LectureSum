@@ -1,5 +1,6 @@
 const Materi = require('../models/materiModel');
 const { normalizeSearch, buildSearchWhere, isValidId } = require('../utils/sanitize');
+const { warnaKelompok } = require('../utils/warna');
 
 const renderDashboard = async (req, res) => {
     try {
@@ -23,7 +24,8 @@ const renderDashboard = async (req, res) => {
             title: 'LectureSum - Dashboard',
             materi: daftarMateri,
             q,
-            kelompokMateri: Array.from(kelompokMap.values())
+            // Tiap kelompok mata kuliah membawa warna kartunya (tersimpan, atau otomatis dari nama).
+            kelompokMateri: Array.from(kelompokMap.values()).map(k => ({ ...k, warna: warnaKelompok(k.nama, k.items) }))
         });
     } catch (error) {
         res.status(500).send("Gagal memuat dashboard");
@@ -54,7 +56,9 @@ const renderDetail = async (req, res) => {
         if (!materi) return res.status(404).send("Materi tidak ditemukan");
         res.render('detail', { 
             title: `${materi.judul} - Ringkasan LectureSum`, 
-            materi 
+            materi,
+            // Warna mata kuliah (tersimpan, atau otomatis dari namanya) dipakai untuk label di halaman ringkasan.
+            warna: warnaKelompok(materi.mata_kuliah, [materi])
         });
     } catch (error) {
         res.status(500).send("Gagal memuat dokumen ringkasan");

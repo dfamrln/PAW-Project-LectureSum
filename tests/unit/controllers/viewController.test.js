@@ -4,6 +4,7 @@ import { createMockRes, daftarMateri } from '../../fixtures/materi.js';
 const nodeRequire = createRequire(import.meta.url);
 const Materi = nodeRequire('../../../models/materiModel');
 const view = nodeRequire('../../../controllers/viewController');
+const { warnaOtomatis } = nodeRequire('../../../utils/warna');
 
 describe('viewController.renderDashboard', () => {
     it('mengelompokkan materi per mata kuliah tanpa membedakan kapital', async () => {
@@ -32,6 +33,22 @@ describe('viewController.renderDashboard', () => {
         await view.renderDashboard({}, res);
         expect(res.status).toHaveBeenCalledWith(500);
         expect(res.send).toHaveBeenCalledWith('Gagal memuat dashboard');
+    });
+});
+
+describe('viewController.renderDashboard: warna kelompok', () => {
+    it('memakai warna tersimpan milik mata kuliah, atau otomatis jika belum ada', async () => {
+        vi.spyOn(Materi, 'findAll').mockResolvedValue([
+            { id: 1, mata_kuliah: 'Basis Data', warna: null },
+            { id: 2, mata_kuliah: 'basis data', warna: 'arang' },
+            { id: 3, mata_kuliah: 'Jaringan Komputer', warna: null }
+        ]);
+        const res = createMockRes();
+        await view.renderDashboard({}, res);
+        const kelompok = res.render.mock.calls[0][1].kelompokMateri;
+        expect(kelompok.find(k => k.nama === 'Basis Data').warna).toBe('arang');
+        const jaringan = kelompok.find(k => k.nama === 'Jaringan Komputer').warna;
+        expect(['biru', 'kuning', 'jingga', 'hijau', 'merah-muda', 'ungu']).toContain(jaringan);
     });
 });
 
@@ -64,7 +81,8 @@ describe('viewController.renderDetail', () => {
         await view.renderDetail({ params: { id: '2' } }, res);
         expect(res.render).toHaveBeenCalledWith('detail', {
             title: 'Middleware - Ringkasan LectureSum',
-            materi: daftarMateri[1]
+            materi: daftarMateri[1],
+            warna: warnaOtomatis('pemrograman web')
         });
     });
 
