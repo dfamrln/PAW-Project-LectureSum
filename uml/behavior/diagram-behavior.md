@@ -26,7 +26,6 @@ Aktor dan fungsi yang tersedia di LectureSum. Layanan AI (Groq) hanya dipanggil 
 ```mermaid
 flowchart LR
     mhs(["Mahasiswa"])
-    dev(["Pengembang / Penguji"])
     ai(["Layanan AI (Groq)"])
 
     subgraph SISTEM["Sistem LectureSum"]
@@ -44,7 +43,6 @@ flowchart LR
         UCv(["Validasi dan sanitasi input di server"])
         UCu(["Unggah dokumen PDF atau TXT"])
         UCr(["Buat ringkasan dengan AI"])
-        UCt(["Jalankan tes otomatis"])
     end
 
     mhs --- UC1
@@ -53,7 +51,6 @@ flowchart LR
     mhs --- UC6
     mhs --- UC7
     mhs --- UC11
-    dev --- UCt
     ai --- UCr
 
     UC2 -. extend .-> UC1
