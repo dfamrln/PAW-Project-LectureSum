@@ -1,0 +1,229 @@
+# UML Struktur Folder `tests/` – LectureSum
+
+Dokumen ini menjelaskan isi folder `tests/` dan cara menjalankannya. Tes memakai **Vitest 3** dan **Supertest**.
+Seluruh tes (221 tes dalam 17 file) berjalan **tanpa PostgreSQL dan tanpa internet**: database dan layanan AI
+dipalsukan (`vi.spyOn` dan `vi.stubGlobal`).
+
+| Kode | Jenis | Isi |
+|------|-------|-----|
+| T0 | Pohon folder | File dan jumlah tes di tiap folder |
+| T1 | Component | Folder tes dan modul aplikasi yang diuji |
+| T2 | Sequence | Satu tes integrasi: `POST /api/materi` dengan PDF |
+| T3 | Activity | Cara perintah `npm test` dan turunannya berjalan |
+| T4 | Mindmap | Hal yang diuji di tiap folder |
+| T5 | Activity | Menyiapkan lingkungan sebelum menjalankan tes |
+
+---
+
+## T0. Pohon folder
+
+```text
+tests/
+├── setup/
+│   └── test-setup.js              env palsu, log dibungkam, service warna dan transaksi dipalsukan
+├── fixtures/
+│   ├── materi.js                  data contoh dan createMockRes()
+│   └── sample.pdf                 PDF kecil untuk tes unggah
+├── unit/                          155 tes, satu modul per file
+│   ├── controllers/
+│   │   ├── apiController.test.js        25
+│   │   ├── viewController.test.js       10
+│   │   └── chatController.test.js        2
+│   ├── middlewares/
+│   │   ├── validateMateri.test.js       38
+│   │   ├── securityMiddlewares.test.js  14   (securityHeaders, validateId, errorHandler)
+│   │   ├── validateChatInput.test.js     6
+│   │   └── logger.test.js                1
+│   ├── models/
+│   │   └── materiModel.test.js           8
+│   ├── services/
+│   │   ├── warna.service.test.js         7
+│   │   └── gemini.service.test.js        2
+│   └── utils/
+│       ├── sanitize.test.js             30
+│       ├── warna.test.js                 7
+│       └── helpers.test.js               5
+└── integration/                   66 tes, request nyata ke app lewat Supertest
+    ├── api-materi.test.js               22
+    ├── security.test.js                 34
+    ├── view.test.js                      6
+    └── chat.test.js                      4
+```
+
+---
+
+## T1. Component diagram – folder tes dan modul yang diuji
+
+Panah menunjukkan modul aplikasi yang dimuat (`require`) oleh tiap kelompok tes.
+
+```mermaid
+flowchart LR
+    subgraph TESTS["tests/"]
+        direction TB
+        SETUP["setup/test-setup.js"]
+        FIX["fixtures/ (materi.js, sample.pdf)"]
+        UNIT["unit/ (155 tes)"]
+        INTEG["integration/ (66 tes)"]
+    end
+
+    subgraph APPSRC["Kode aplikasi"]
+        direction TB
+        APP["app.js"]
+        CTRL["controllers/"]
+        MWR["middlewares/"]
+        MDL["models/materiModel.js"]
+        SVC["services/"]
+        UTL["utils/"]
+        CFG["config/appConfig.js"]
+    end
+
+    subgraph MOCK["Pemalsuan (mock)"]
+        direction TB
+        M1["Materi.findAll, findByPk, create, update, destroy"]
+        M2["geminiService.summarizeDocument"]
+        M3["fetch global (Groq)"]
+        M4["warnaService dan sequelize.transaction"]
+    end
+
+    SETUP --> MOCK
+    SETUP -. "env palsu: DB_*, GROQ_API_KEY" .-> CFG
+    FIX --> UNIT
+    FIX --> INTEG
+    UNIT --> CTRL
+    UNIT --> MWR
+    UNIT --> MDL
+    UNIT --> SVC
+    UNIT --> UTL
+    INTEG --> APP
+    APP --> CTRL
+    APP --> MWR
+    UNIT --> MOCK
+    INTEG --> MOCK
+```
+
+---
+
+## T2. Sequence diagram – satu tes integrasi (`POST /api/materi` dengan PDF)
+
+Contoh alur tes di `tests/integration/api-materi.test.js`. Tidak ada koneksi database atau internet yang sebenarnya.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant V as Vitest
+    participant S as test-setup.js
+    participant T as Berkas tes
+    participant ST as Supertest
+    participant A as app (tanpa listen)
+    participant MW as upload dan validateMateri
+    participant C as apiController
+    participant MK as Spy: summarizeDocument dan Materi.create
+
+    V->>S: muat setup (env palsu, bungkam log)
+    S->>MK: spy warnaService dan sequelize.transaction
+    V->>T: jalankan test
+    T->>MK: mockResolvedValue untuk ringkasan dan create
+    T->>ST: post("/api/materi").field(...).attach("dokumen", sample.pdf)
+    ST->>A: kirim request
+    A->>MW: multer menyimpan file, validasi isi dan field
+    MW->>C: req.body bersih
+    C->>MK: summarizeDocument(teks PDF)
+    MK-->>C: ringkasan palsu
+    C->>MK: Materi.create(data)
+    MK-->>C: objek palsu
+    C-->>ST: 201 Materi ditambahkan
+    ST-->>T: respons
+    T->>T: expect(status 201, create dipanggil dengan ringkasan)
+    T->>T: hapus file uji di public/uploads/docs
+    V->>V: restoreMocks otomatis setelah tiap tes
+```
+
+---
+
+## T3. Activity diagram – menjalankan tes
+
+Perintah ada di bagian `scripts` pada `package.json`.
+
+```mermaid
+flowchart TD
+    A(["Mulai di folder proyek"]) --> B{"Perintah apa?"}
+    B -- "npm test" --> C["vitest run: semua file tests/**/*.test.js"]
+    B -- "npm run test:unit" --> D["vitest run tests/unit"]
+    B -- "npm run test:integration" --> E["vitest run tests/integration"]
+    B -- "npm run test:coverage" --> F["vitest run --coverage"]
+
+    C --> G["Muat tests/setup/test-setup.js"]
+    D --> G
+    E --> G
+    F --> G
+
+    G --> H["Set env palsu, bungkam console.log dan console.error"]
+    H --> I["Jalankan file tes satu per satu (fileParallelism: false)"]
+    I --> J["Tiap tes: spy dan mock dipasang, lalu dipulihkan (restoreMocks)"]
+    J --> K{"Ada tes yang gagal?"}
+    K -- ya --> L["Tampilkan tes dan perbandingan nilai yang gagal, keluar dengan kode 1"]
+    K -- tidak --> M{"Mode coverage?"}
+    M -- tidak --> N(["Selesai: ringkasan lulus"])
+    M -- ya --> O["Hitung cakupan kode dengan provider v8"]
+    O --> P["Tulis laporan teks dan HTML ke folder coverage/"]
+    P --> N
+```
+
+---
+
+## T4. Mindmap – hal yang diuji
+
+```mermaid
+mindmap
+  root((tests))
+    unit
+      controllers
+        apiController: CRUD, upload PDF, ringkasan AI, warna
+        viewController: dashboard, form, detail, pengelompokan
+        chatController: balasan dan error
+      middlewares
+        validateMateri: wajib, batas panjang, tipe, whitelist
+        securityMiddlewares: CSP, validateId, errorHandler
+        validateChatInput
+        logger
+      models
+        validasi Sequelize tanpa database
+      services
+        warna.service: kueri warna mata kuliah
+        gemini.service: Groq dengan fetch palsu
+      utils
+        sanitize: HTML, LIKE, ID, pencarian
+        warna: hash otomatis, warna kelompok
+        helpers
+    integration
+      api-materi: status, daftar, detail, tambah, ubah, hapus, warna
+      security: validasi, sanitasi, upload, SQL injection, XSS, CSP
+      view: dashboard, form, detail
+      chat
+```
+
+---
+
+## T5. Activity diagram – menyiapkan lingkungan
+
+Untuk **menjalankan tes**, cukup `npm install`. PostgreSQL dan kunci Groq hanya diperlukan untuk **menjalankan aplikasi**
+atau demo `tugas/demo/sqli-demo.js`.
+
+```mermaid
+flowchart TD
+    A(["Mulai"]) --> B["npm install"]
+    B --> C{"Tujuannya?"}
+
+    C -- "Menjalankan tes" --> T["npm test"]
+    T --> TZ(["Selesai: tidak perlu database, .env, atau internet"])
+
+    C -- "Menjalankan aplikasi" --> D["Salin .env.example menjadi .env"]
+    D --> E["Isi DB_NAME, DB_USER, DB_PASS, DB_HOST, PORT, GROQ_API_KEY"]
+    E --> F["Buat database lecturesum_db di PostgreSQL"]
+    F --> G["npm start"]
+    G --> H["sequelize.sync alter: membuat atau menyesuaikan tabel materi, termasuk kolom warna"]
+    H --> I{"Koneksi berhasil?"}
+    I -- ya --> J(["Server aktif di localhost:5173"])
+    I -- tidak --> K["Periksa PostgreSQL menyala dan isi .env"]
+    K --> G
+```
