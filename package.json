@@ -10,7 +10,8 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:coverage": "vitest run --coverage",
-    "seed:admin": "node scripts/seed-admin.js"
+    "seed:admin": "node scripts/seed-admin.js",
+    "eval:ai": "node tugas/eval/ai-eval.js"
   },
   "keywords": [],
   "author": "",
