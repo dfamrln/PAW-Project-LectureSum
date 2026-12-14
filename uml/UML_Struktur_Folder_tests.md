@@ -1,8 +1,9 @@
 # UML Struktur Folder `tests/` – LectureSum
 
 Dokumen ini menjelaskan isi folder `tests/` dan cara menjalankannya. Tes memakai **Vitest 3** dan **Supertest**.
-Seluruh tes (221 tes dalam 17 file) berjalan **tanpa PostgreSQL dan tanpa internet**: database dan layanan AI
+Seluruh tes (414 tes dalam 29 file) berjalan **tanpa PostgreSQL dan tanpa internet**: database dan layanan AI
 dipalsukan (`vi.spyOn` dan `vi.stubGlobal`).
+Tes yang butuh pengguna login memakai `loginAgent()` di `fixtures/auth.js`: login sungguhan lewat form, sesi, dan token CSRF, dengan database dipalsukan.
 
 | Kode | Jenis | Isi |
 |------|-------|-----|
@@ -20,11 +21,12 @@ dipalsukan (`vi.spyOn` dan `vi.stubGlobal`).
 ```text
 tests/
 ├── setup/
-│   └── test-setup.js              env palsu, log dibungkam, service warna dan transaksi dipalsukan
+│   └── test-setup.js              env palsu (termasuk SESSION_SECRET), log dibungkam, service warna, transaksi, dan User.findByPk dipalsukan
 ├── fixtures/
-│   ├── materi.js                  data contoh dan createMockRes()
+│   ├── materi.js                  data contoh (semua milik user 1) dan createMockRes()
+│   ├── auth.js                    pengguna palsu, loginAgent() untuk login sungguhan, reqLogin()
 │   └── sample.pdf                 PDF kecil untuk tes unggah
-├── unit/                          155 tes, satu modul per file
+├── unit/                          256 tes, satu modul per file
 │   ├── controllers/
 │   │   ├── apiController.test.js        25
 │   │   ├── viewController.test.js       10
@@ -32,20 +34,32 @@ tests/
 │   ├── middlewares/
 │   │   ├── validateMateri.test.js       38
 │   │   ├── securityMiddlewares.test.js  14   (securityHeaders, validateId, errorHandler)
+│   │   ├── auth.test.js                 13   (loadUser, requireLogin, requireAdmin)
+│   │   ├── csrf.test.js                 17
+│   │   ├── uploadAccess.test.js         11
 │   │   ├── validateChatInput.test.js     6
 │   │   └── logger.test.js                1
 │   ├── models/
-│   │   └── materiModel.test.js           8
+│   │   ├── materiModel.test.js           8
+│   │   └── userModel.test.js             8
 │   ├── services/
-│   │   ├── warna.service.test.js         7
+│   │   ├── auth.service.test.js         13
+│   │   ├── warna.service.test.js         9
 │   │   └── gemini.service.test.js        2
 │   └── utils/
 │       ├── sanitize.test.js             30
+│       ├── authInput.test.js            17
+│       ├── password.test.js             10
 │       ├── warna.test.js                 7
+│       ├── loginLimiter.test.js          5
+│       ├── akses.test.js                 5
 │       └── helpers.test.js               5
-└── integration/                   66 tes, request nyata ke app lewat Supertest
-    ├── api-materi.test.js               22
+└── integration/                   158 tes, request nyata ke app lewat Supertest
+    ├── auth.test.js                     40   (akses tanpa login, register, login, limiter, sesi, logout, CSRF)
+    ├── admin.test.js                    37   (hak akses, pengguna, materi, aturan keselamatan)
     ├── security.test.js                 34
+    ├── api-materi.test.js               22
+    ├── ownership.test.js                15   (materi, ubah, hapus, dan file unggahan hanya milik sendiri)
     ├── view.test.js                      6
     └── chat.test.js                      4
 ```
@@ -61,9 +75,9 @@ flowchart LR
     subgraph TESTS["tests/"]
         direction TB
         SETUP["setup/test-setup.js"]
-        FIX["fixtures/ (materi.js, sample.pdf)"]
-        UNIT["unit/ (155 tes)"]
-        INTEG["integration/ (66 tes)"]
+        FIX["fixtures/ (materi.js, auth.js, sample.pdf)"]
+        UNIT["unit/ (256 tes)"]
+        INTEG["integration/ (158 tes)"]
     end
 
     subgraph APPSRC["Kode aplikasi"]
@@ -71,7 +85,7 @@ flowchart LR
         APP["app.js"]
         CTRL["controllers/"]
         MWR["middlewares/"]
-        MDL["models/materiModel.js"]
+        MDL["models/ (materiModel, userModel)"]
         SVC["services/"]
         UTL["utils/"]
         CFG["config/appConfig.js"]
@@ -80,6 +94,7 @@ flowchart LR
     subgraph MOCK["Pemalsuan (mock)"]
         direction TB
         M1["Materi.findAll, findByPk, create, update, destroy"]
+        M1b["User.findOne, findByPk, create, findAll, count"]
         M2["geminiService.summarizeDocument"]
         M3["fetch global (Groq)"]
         M4["warnaService dan sequelize.transaction"]
@@ -178,25 +193,36 @@ mindmap
   root((tests))
     unit
       controllers
-        apiController: CRUD, upload PDF, ringkasan AI, warna
+        apiController: CRUD, upload PDF, ringkasan AI, warna, pemilik materi
         viewController: dashboard, form, detail, pengelompokan
         chatController: balasan dan error
       middlewares
         validateMateri: wajib, batas panjang, tipe, whitelist
         securityMiddlewares: CSP, validateId, errorHandler
+        auth: loadUser, requireLogin, requireAdmin
+        csrf: token per sesi, ditolak jika salah
+        uploadAccess: file hanya untuk pemilik atau admin
         validateChatInput
         logger
       models
-        validasi Sequelize tanpa database
+        validasi Sequelize tanpa database (Materi dan User)
       services
-        warna.service: kueri warna mata kuliah
+        auth.service: daftar, autentikasi, admin pertama
+        warna.service: kueri warna mata kuliah per pengguna
         gemini.service: Groq dengan fetch palsu
       utils
         sanitize: HTML, LIKE, ID, pencarian
+        password: hash scrypt dan verifikasi
+        loginLimiter: batas percobaan login
+        authInput: validasi daftar dan login
+        akses: kepemilikan materi
         warna: hash otomatis, warna kelompok
         helpers
     integration
       api-materi: status, daftar, detail, tambah, ubah, hapus, warna
+      auth: tanpa login, register, login, limiter, sesi, logout, CSRF
+      admin: hak akses, kelola pengguna, moderasi materi, admin terakhir
+      ownership: materi hanya milik sendiri, file unggahan
       security: validasi, sanitasi, upload, SQL injection, XSS, CSP
       view: dashboard, form, detail
       chat
@@ -207,7 +233,7 @@ mindmap
 ## T5. Activity diagram – menyiapkan lingkungan
 
 Untuk **menjalankan tes**, cukup `npm install`. PostgreSQL dan kunci Groq hanya diperlukan untuk **menjalankan aplikasi**
-atau demo `tugas/demo/sqli-demo.js`.
+atau demo `tugas/demo/sqli-demo.js`. Server menolak menyala jika `SESSION_SECRET` kosong atau kurang dari 16 karakter.
 
 ```mermaid
 flowchart TD
@@ -218,12 +244,13 @@ flowchart TD
     T --> TZ(["Selesai: tidak perlu database, .env, atau internet"])
 
     C -- "Menjalankan aplikasi" --> D["Salin .env.example menjadi .env"]
-    D --> E["Isi DB_NAME, DB_USER, DB_PASS, DB_HOST, PORT, GROQ_API_KEY"]
+    D --> E["Isi DB_NAME, DB_USER, DB_PASS, DB_HOST, PORT, GROQ_API_KEY, SESSION_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD"]
     E --> F["Buat database lecturesum_db di PostgreSQL"]
-    F --> G["npm start"]
-    G --> H["sequelize.sync alter: membuat atau menyesuaikan tabel materi, termasuk kolom warna"]
+    F --> F1["npm run seed:admin: membuat tabel users dan akun admin pertama"]
+    F1 --> G["npm start"]
+    G --> H["sequelize.sync alter: membuat atau menyesuaikan tabel users dan materi, termasuk kolom user_id"]
     H --> I{"Koneksi berhasil?"}
-    I -- ya --> J(["Server aktif di localhost:5173"])
+    I -- ya --> J(["Server aktif di localhost:5173, login di /login"])
     I -- tidak --> K["Periksa PostgreSQL menyala dan isi .env"]
     K --> G
 ```

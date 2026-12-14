@@ -4,7 +4,9 @@ Diagram di bawah ini menggambarkan **perilaku** aplikasi LectureSum: siapa yang 
 tiap proses, urutan pemanggilan antar-komponen, dan perubahan keadaan antarmuka.
 
 Semua diagram mengikuti kode di folder proyek (`app.js`, `routes/`, `middlewares/`, `controllers/`,
-`services/`, `utils/`, `models/`, `views/`). Diagram **B5** menggambarkan tes keamanan di `tests/integration/security.test.js`.
+`services/`, `utils/`, `models/`, `views/`, `scripts/`). Diagram **B5** menggambarkan tes keamanan di `tests/integration/security.test.js`.
+Sejak ada akun, semua halaman dan `/api/materi` memerlukan login. Ada dua peran: **mahasiswa** (mengelola materinya sendiri)
+dan **admin** (mengelola pengguna dan memoderasi materi lewat `/admin`).
 
 | Kode | Jenis | Isi |
 |------|-------|-----|
@@ -12,23 +14,31 @@ Semua diagram mengikuti kode di folder proyek (`app.js`, `routes/`, `middlewares
 | B2a | Activity | Tambah materi (`POST /api/materi`) |
 | B2b | Activity | Dashboard dan pencarian (`GET /`) |
 | B2c | Activity | Menentukan warna kartu mata kuliah |
+| B2d | Activity | Login dan penjagaan akses (sesi, CSRF, peran) |
 | B3 | Sequence | Tambah materi dari browser sampai database |
 | B4 | Sequence | Membuka dashboard dengan kata kunci pencarian |
 | B5 | Sequence | Tes keamanan SQL injection dengan Vitest dan Supertest |
 | B6 | State | Keadaan form tambah/edit materi |
+| B7 | Sequence | Login mahasiswa atau admin sampai dashboard |
+| B8 | Sequence | Admin menonaktifkan pengguna |
+| B9 | State | Keadaan sesi pengguna |
 
 ---
 
 ## B1. Use case diagram
 
-Aktor dan fungsi yang tersedia di LectureSum. Layanan AI (Groq) hanya dipanggil saat dokumen PDF diunggah.
+Aktor dan fungsi yang tersedia di LectureSum. Mahasiswa dan admin masuk lewat halaman `/login` yang sama.
+Layanan AI (Groq) hanya dipanggil saat dokumen PDF diunggah.
 
 ```mermaid
 flowchart LR
     mhs(["Mahasiswa"])
+    adm(["Admin"])
     ai(["Layanan AI (Groq)"])
 
     subgraph SISTEM["Sistem LectureSum"]
+        UCd(["Daftar akun"])
+        UCl(["Masuk dan keluar"])
         UC1(["Lihat dashboard materi"])
         UC2(["Cari materi"])
         UC3(["Filter per mata kuliah"])
@@ -43,16 +53,28 @@ flowchart LR
         UCv(["Validasi dan sanitasi input di server"])
         UCu(["Unggah dokumen PDF atau TXT"])
         UCr(["Buat ringkasan dengan AI"])
+        UCa1(["Kelola pengguna: aktifkan, nonaktifkan, ubah peran"])
+        UCa2(["Lihat semua materi dan hapus materi bermasalah"])
+        UCa3(["Tetapkan pemilik materi lama"])
+        UCa4(["Lihat statistik pemakaian"])
     end
 
+    mhs --- UCd
+    mhs --- UCl
     mhs --- UC1
     mhs --- UC4
     mhs --- UC5
     mhs --- UC6
     mhs --- UC7
     mhs --- UC11
+    adm --- UCl
+    adm --- UCa1
+    adm --- UCa2
+    adm --- UCa4
     ai --- UCr
 
+    UC1 -. include .-> UCl
+    UCa1 -. include .-> UCl
     UC2 -. extend .-> UC1
     UC3 -. extend .-> UC1
     UC8 -. extend .-> UC7
@@ -64,27 +86,36 @@ flowchart LR
     UC10 -. extend .-> UC4
     UC10 -. extend .-> UC5
     UCr -. extend .-> UCu
+    UCa3 -. extend .-> UCa2
 ```
 
-Catatan: ringkasan AI hanya dibuat untuk **PDF**. Dokumen TXT tetap tersimpan, tetapi kartunya menampilkan
-"Ringkasan belum ada" dan tidak bisa dibuka halaman ringkasannya.
+Catatan:
+- Ringkasan AI hanya dibuat untuk **PDF**. Dokumen TXT tetap tersimpan, tetapi kartunya menampilkan "Ringkasan belum ada".
+- Mahasiswa hanya melihat dan mengubah materinya sendiri. Admin tidak memakai dashboard mahasiswa, tetapi punya halaman `/admin`.
+- Akun admin pertama dibuat lewat `npm run seed:admin`, tidak lewat form pendaftaran. Form pendaftaran selalu membuat mahasiswa.
+- Semua fungsi materi dan admin memerlukan login. Relasi include ke "Masuk dan keluar" hanya digambar untuk dua contoh agar diagram tetap terbaca.
 
 ---
 
 ## B2a. Activity diagram – tambah materi (`POST /api/materi`)
 
-Urutan mengikuti `routes/apiRoutes.js`: upload → validasi → controller. Validasi gagal menghapus file yang sudah terunggah.
+Urutan mengikuti `app.js` dan `routes/apiRoutes.js`: sesi dan CSRF → login → upload → validasi → controller. Validasi gagal menghapus file yang sudah terunggah.
 
 ```mermaid
 flowchart TD
     A(["Mulai: POST /api/materi (multipart/form-data)"]) --> B["securityHeaders: nonce CSP dan header keamanan"]
     B --> C["express.json dan urlencoded: batas 100 KB"]
-    C --> D{"upload.single: mimetype dan ekstensi cocok PDF atau TXT, ukuran 10 MB atau kurang?"}
+    C --> C1["sessionMiddleware dan loadUser: baca pengguna dari database"]
+    C1 --> C2{"Token CSRF di header X-CSRF-Token cocok dengan token sesi?"}
+    C2 -- tidak --> C3["Balas 403: Token keamanan tidak valid"]
+    C2 -- ya --> C4{"requireLogin: sudah login dan akun aktif?"}
+    C4 -- tidak --> C5["Balas 401: Silakan login terlebih dahulu"]
+    C4 -- ya --> D{"upload.single: mimetype dan ekstensi cocok PDF atau TXT, ukuran 10 MB atau kurang?"}
     D -- tidak --> E["errorHandler membalas 400 dengan pesan upload"]
     D -- ya --> F["validateMateri: sanitasi teks, cek judul, mata kuliah, pertemuan 1 sampai 100, status, warna"]
     F --> G{"Semua valid dan, untuk PDF, isi file diawali tanda PDF?"}
     G -- tidak --> H["Hapus file yang sudah terunggah, balas 400 beserta daftar errors"]
-    G -- ya --> I["createMateri: pickMateriFields hanya mengambil field whitelist"]
+    G -- ya --> I["createMateri: pickMateriFields hanya mengambil field whitelist, user_id diisi dari sesi login"]
     I --> J{"Ada file dokumen?"}
     J -- tidak --> N
     J -- ya --> K["Simpan jalur file dan nama file asli"]
@@ -97,8 +128,8 @@ flowchart TD
     L3 -- berhasil --> L4["Hasil disimpan sebagai ringkasan"]
     L4 --> N
     N{"Field warna dikirim?"}
-    N -- ya --> N1["Transaksi: Materi.create, lalu setWarnaKursus menyamakan warna semua materi pada mata kuliah itu"]
-    N -- tidak --> N2["warnaKursus: ikut warna mata kuliah yang sudah ada, lalu Materi.create"]
+    N -- ya --> N1["Transaksi: Materi.create, lalu setWarnaKursus menyamakan warna semua materi milik pengguna pada mata kuliah itu"]
+    N -- tidak --> N2["warnaKursus: ikut warna mata kuliah milik pengguna itu yang sudah ada, lalu Materi.create"]
     N1 --> Z(["Balas 201: Materi ditambahkan"])
     N2 --> Z
 ```
@@ -110,15 +141,17 @@ Detail kesalahan hanya masuk log server.
 
 ## B2b. Activity diagram – dashboard dan pencarian (`GET /`)
 
-Kata kunci pencarian tidak pernah digabung ke string SQL. Nilainya dikirim ke Sequelize sebagai parameter.
+Kata kunci pencarian tidak pernah digabung ke string SQL. Nilainya dikirim ke Sequelize sebagai parameter. Setiap kueri selalu dibatasi `user_id` pengguna yang login, jadi materi orang lain tidak pernah ikut terambil.
 
 ```mermaid
 flowchart TD
     A(["Mulai: GET / atau GET /?q=kata"]) --> B["securityHeaders membuat nonce CSP"]
-    B --> C["normalizeSearch: hanya string, buang karakter kontrol, rapikan spasi, maksimal 100 karakter"]
+    B --> B1{"Sudah login? loadUser dan requireLogin"}
+    B1 -- tidak --> B2["Alihkan ke /login"]
+    B1 -- ya --> C["normalizeSearch: hanya string, buang karakter kontrol, rapikan spasi, maksimal 100 karakter"]
     C --> D{"Kata kunci kosong?"}
-    D -- ya --> E["where tidak dipakai, semua materi diambil"]
-    D -- tidak --> F["buildSearchWhere: escapeLike lalu Op.iLike pada judul atau mata kuliah"]
+    D -- ya --> E["where hanya berisi user_id pengguna yang login"]
+    D -- tidak --> F["buildSearchWhere: escapeLike lalu Op.iLike pada judul atau mata kuliah, digabung dengan user_id"]
     E --> G["Materi.findAll diurutkan: mata kuliah, pertemuan, terbaru"]
     F --> G
     G --> H["Kelompokkan materi per nama mata kuliah, tanpa membedakan kapital"]
@@ -157,9 +190,47 @@ flowchart TD
 
 ---
 
+## B2d. Activity diagram – login dan penjagaan akses
+
+Berlaku untuk mahasiswa dan admin. Pesan kesalahan sengaja sama untuk email yang tidak terdaftar dan password yang salah.
+
+```mermaid
+flowchart TD
+    A(["Mulai: POST /login (email, password, _csrf)"]) --> B{"Token CSRF cocok dengan token sesi?"}
+    B -- tidak --> B1["Balas 403"]
+    B -- ya --> C["cekLogin: email dan password harus string, dipotong ke batas panjang"]
+    C --> D{"Valid?"}
+    D -- tidak --> D1["Balas 400 dengan pesan field"]
+    D -- ya --> E{"loginLimiter: sudah 5 kali gagal dalam 15 menit untuk IP dan email ini?"}
+    E -- ya --> E1["Balas 429: Terlalu banyak percobaan"]
+    E -- tidak --> F["authenticate: cari pengguna berdasarkan email, verifikasi hash scrypt"]
+    F --> G{"Password cocok?"}
+    G -- tidak --> G1["Catat kegagalan, balas 401: Email atau password salah"]
+    G -- ya --> H{"Akun aktif?"}
+    H -- tidak --> H1["Balas 403: Akun dinonaktifkan"]
+    H -- ya --> I["Hapus hitungan gagal, ganti id sesi (cegah session fixation), simpan userId di sesi"]
+    I --> J{"Peran?"}
+    J -- admin --> K(["Alihkan ke /admin"])
+    J -- mahasiswa --> L(["Alihkan ke /"])
+
+    S(["Setiap permintaan berikutnya"]) --> T["loadUser membaca ulang pengguna dari database"]
+    T --> U{"Pengguna masih ada dan aktif?"}
+    U -- tidak --> V["Anggap belum login: sesi dibersihkan"]
+    U -- ya --> W{"Rute di bawah /admin?"}
+    W -- tidak --> X(["Lanjut ke rute biasa"])
+    W -- ya --> Y{"Peran admin?"}
+    Y -- ya --> Z(["Lanjut ke halaman admin"])
+    Y -- tidak --> Y1["Balas 403: Akses ditolak"]
+```
+
+Karena `loadUser` membaca database di setiap permintaan, akun yang dinonaktifkan atau diturunkan perannya
+langsung kehilangan akses tanpa menunggu sesinya habis.
+
+---
+
 ## B3. Sequence diagram – tambah materi (browser sampai database)
 
-Alur lengkap saat mahasiswa menyimpan materi baru dengan dokumen PDF.
+Alur lengkap saat mahasiswa yang sudah login menyimpan materi baru dengan dokumen PDF.
 
 ```mermaid
 sequenceDiagram
@@ -167,6 +238,7 @@ sequenceDiagram
     actor U as Mahasiswa
     participant B as Browser (form.ejs)
     participant E as Express (securityHeaders, logger)
+    participant SS as session, loadUser, csrfProtect
     participant R as apiRoutes
     participant UP as upload (multer)
     participant V as validateMateri
@@ -178,8 +250,13 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     U->>B: Isi form, pilih PDF, klik Simpan
-    B->>E: POST /api/materi (FormData)
-    E->>R: lanjut setelah header keamanan dan logger
+    B->>E: POST /api/materi (FormData, header X-CSRF-Token)
+    E->>SS: baca cookie sesi, muat pengguna dari database, cek token CSRF
+    alt Token salah atau belum login
+        SS-->>B: 403 atau 401
+        B-->>U: Pesan gagal atau diarahkan ke login
+    else Sesi dan token valid
+    SS->>R: req.user terisi
     R->>UP: upload.single("dokumen")
     alt File bukan PDF/TXT atau lebih dari 10 MB
         UP-->>B: 400 lewat errorHandler
@@ -199,18 +276,19 @@ sequenceDiagram
             alt Warna dipilih
                 C->>M: transaction: create(data)
                 M->>DB: INSERT materi
-                C->>W: setWarnaKursus(mata kuliah, warna, transaksi)
-                W->>DB: UPDATE warna WHERE lower(mata_kuliah) = nama
+                C->>W: setWarnaKursus(mata kuliah, warna, id pengguna, transaksi)
+                W->>DB: UPDATE warna WHERE lower(mata_kuliah) = nama AND user_id = pengguna
             else Warna tidak dipilih
-                C->>W: warnaKursus(mata kuliah)
-                W->>DB: SELECT warna terbaru milik mata kuliah itu
+                C->>W: warnaKursus(mata kuliah, id pengguna)
+                W->>DB: SELECT warna terbaru mata kuliah itu milik pengguna
                 W-->>C: warna atau null
                 C->>M: create(data)
                 M->>DB: INSERT materi
             end
-            C-->>B: 201 Materi ditambahkan
+            C-->>B: 201 Materi ditambahkan (user_id = pengguna login)
             B-->>U: Pindah ke dashboard
         end
+    end
     end
 ```
 
@@ -218,7 +296,7 @@ sequenceDiagram
 
 ## B4. Sequence diagram – membuka dashboard dengan pencarian
 
-Dashboard dirender di server. Nonce CSP dibuat per permintaan, lalu dipakai oleh skrip dan gaya inline di halaman.
+Dashboard dirender di server hanya untuk pengguna yang login dan hanya berisi materi miliknya. Nonce CSP dibuat per permintaan, lalu dipakai oleh skrip dan gaya inline di halaman.
 
 ```mermaid
 sequenceDiagram
@@ -226,6 +304,7 @@ sequenceDiagram
     actor U as Mahasiswa
     participant B as Browser
     participant E as Express (securityHeaders)
+    participant SS as session, loadUser
     participant R as viewRoutes
     participant C as viewController
     participant S as utils/sanitize
@@ -237,14 +316,15 @@ sequenceDiagram
     U->>B: Ketik kata kunci, klik Cari
     B->>E: GET /?q=kata
     E->>E: buat nonce acak, pasang CSP
-    E->>R: lanjut
+    E->>SS: muat pengguna dari sesi
+    SS->>R: req.user terisi (jika tidak, alihkan ke /login)
     R->>C: renderDashboard
     C->>S: normalizeSearch(q)
     S-->>C: kata kunci bersih
     C->>S: buildSearchWhere(q)
     S-->>C: where Op.iLike (nilai literal)
-    C->>M: findAll(where, order)
-    M->>DB: SELECT ... ILIKE parameter
+    C->>M: findAll(where user_id dan kata kunci, order)
+    M->>DB: SELECT ... WHERE user_id = ? AND ILIKE parameter
     DB-->>M: baris materi
     M-->>C: daftar materi
     C->>C: kelompokkan per mata kuliah
@@ -315,4 +395,122 @@ stateDiagram-v2
     GagalValidasi --> Siap : pesan error tampil, tombol aktif lagi
     GagalServer --> Siap : pesan error tampil, tombol aktif lagi
     Tersimpan --> [*] : pindah ke dashboard
+```
+
+---
+
+## B7. Sequence diagram – login sampai dashboard
+
+Dari halaman login sampai pengguna diarahkan sesuai perannya. Token CSRF dibuat per sesi dan dipasang di form.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Pengguna (mahasiswa atau admin)
+    participant B as Browser (login.ejs)
+    participant E as Express (session, loadUser, csrf)
+    participant AC as authController
+    participant LL as loginLimiter
+    participant AS as auth.service
+    participant PW as utils/password
+    participant DB as PostgreSQL
+
+    U->>B: Buka /login
+    B->>E: GET /login
+    E->>E: buat sesi anonim dan token CSRF
+    E-->>B: HTML form dengan token tersembunyi dan cookie lecturesum.sid
+    U->>B: Isi email dan password, klik Masuk
+    B->>E: POST /login (_csrf)
+    E->>E: csrfProtect membandingkan token
+    E->>AC: login
+    AC->>LL: isBlocked(ip dan email)
+    alt Sudah 5 kali gagal
+        LL-->>B: 429 Terlalu banyak percobaan
+    else Boleh mencoba
+        AC->>AS: authenticate(email, password)
+        AS->>DB: SELECT users WHERE email
+        DB-->>AS: baris pengguna atau kosong
+        AS->>PW: verifyPassword (scrypt, timingSafeEqual)
+        PW-->>AS: cocok atau tidak
+        alt Email tidak ada atau password salah
+            AC->>LL: recordFailure
+            AC-->>B: 401 Email atau password salah
+        else Akun nonaktif
+            AC-->>B: 403 Akun dinonaktifkan
+        else Berhasil
+            AC->>LL: clear
+            AC->>E: session.regenerate lalu simpan userId
+            alt Peran admin
+                AC-->>B: 302 ke /admin
+            else Peran mahasiswa
+                AC-->>B: 302 ke /
+            end
+            B-->>U: Halaman sesuai peran
+        end
+    end
+```
+
+---
+
+## B8. Sequence diagram – admin menonaktifkan pengguna
+
+Aksi admin dikirim sebagai form POST dengan token CSRF. Server memeriksa peran admin dan dua aturan keselamatan sebelum mengubah data.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor A as Admin
+    participant B as Browser (admin/index.ejs)
+    participant E as Express (session, loadUser, csrf)
+    participant R as adminRoutes
+    participant AU as requireLogin dan requireAdmin
+    participant C as adminController
+    participant M as Model User
+    participant DB as PostgreSQL
+
+    A->>B: Klik Nonaktifkan pada baris pengguna
+    B->>E: POST /admin/pengguna/5/aktif (aktif=false, _csrf)
+    E->>R: token CSRF cocok, req.user terisi
+    R->>AU: periksa login dan peran
+    alt Bukan admin
+        AU-->>B: 403 Akses ditolak
+    else Admin
+        AU->>C: setAktif
+        C->>M: findByPk(5)
+        M->>DB: SELECT users WHERE id = 5
+        DB-->>C: pengguna sasaran
+        alt Sasaran adalah akun admin yang sedang login
+            C-->>B: flash galat: tidak bisa menonaktifkan akun sendiri
+        else Sasaran admin aktif terakhir
+            C->>M: count(role admin, aktif)
+            C-->>B: flash galat: admin aktif terakhir tidak bisa dinonaktifkan
+        else Boleh
+            C->>M: update(aktif: false)
+            M->>DB: UPDATE users SET aktif = false
+            C-->>B: flash sukses dan redirect ke /admin
+        end
+        B-->>A: Pesan tampil sekali di daftar pengguna
+    end
+```
+
+---
+
+## B9. State diagram – keadaan sesi pengguna
+
+Sesi disimpan di memori server dengan cookie `lecturesum.sid` (httpOnly, SameSite Lax, berlaku 8 jam).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Tamu : buka situs, sesi anonim dibuat
+    Tamu --> Tamu : login gagal (dihitung oleh loginLimiter)
+    Tamu --> Terkunci : 5 kali gagal dalam 15 menit
+    Terkunci --> Tamu : jendela 15 menit lewat
+    Tamu --> Mahasiswa : login berhasil, peran mahasiswa
+    Tamu --> Admin : login berhasil, peran admin
+    Mahasiswa --> Tamu : keluar atau sesi habis
+    Admin --> Tamu : keluar atau sesi habis
+    Mahasiswa --> Tamu : admin menonaktifkan akun
+    Admin --> Tamu : admin lain menonaktifkan akun
+    Admin --> Mahasiswa : admin lain menurunkan peran
+    Mahasiswa --> Admin : admin menaikkan peran
 ```
