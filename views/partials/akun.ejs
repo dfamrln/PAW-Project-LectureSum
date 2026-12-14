@@ -1,0 +1,10 @@
+<% if (locals.user) { %>
+    <div class="user-menu">
+        <span class="user-name" title="<%= user.email %>"><%= user.nama %></span>
+        <% if (user.role === 'admin') { %><a class="secondary-button user-admin" href="/admin">Admin</a><% } %>
+        <form action="/logout" method="post" class="user-logout">
+            <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+            <button class="secondary-button" type="submit">Keluar</button>
+        </form>
+    </div>
+<% } %>

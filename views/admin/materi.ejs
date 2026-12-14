@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <%- include('../partials/head') %>
+</head>
+<body>
+    <div class="app-shell">
+        <%- include('../partials/topbar') %>
+        <main>
+            <section class="page-head">
+                <h1 class="hero-title">Semua materi</h1>
+                <p class="page-subtitle"><%= materi.length %> materi dari semua pengguna. Hapus yang bermasalah, atau tetapkan pemilik untuk materi lama.</p>
+                <nav class="admin-nav" aria-label="Menu admin">
+                    <a class="chip" href="/admin">Pengguna</a>
+                    <a class="chip" href="/admin/materi" aria-current="page">Semua materi</a>
+                </nav>
+            </section>
+
+            <%- include('../partials/flash') %>
+
+            <% if (materi.length === 0) { %>
+                <section class="empty-state">
+                    <h2>Belum ada materi</h2>
+                    <p>Materi yang ditambahkan pengguna akan muncul di sini.</p>
+                </section>
+            <% } else { %>
+                <div class="table-wrap">
+                    <table class="admin-table">
+                        <caption class="sr-only">Daftar semua materi</caption>
+                        <thead>
+                            <tr><th scope="col">Judul</th><th scope="col">Mata kuliah</th><th scope="col">Pemilik</th><th scope="col">Ringkasan</th><th scope="col">Aksi</th></tr>
+                        </thead>
+                        <tbody>
+                            <% materi.forEach(m => { %>
+                                <tr>
+                                    <td data-label="Judul"><strong><%= m.judul %></strong><br><span class="muted">Pertemuan <%= m.pertemuan %></span></td>
+                                    <td data-label="Mata kuliah"><%= m.mata_kuliah %></td>
+                                    <td data-label="Pemilik">
+                                        <% if (m.pemilik) { %>
+                                            <%= m.pemilik.nama %><br><span class="muted"><%= m.pemilik.email %></span>
+                                        <% } else { %>
+                                            <span class="badge badge-tanpa">tanpa pemilik</span>
+                                        <% } %>
+                                    </td>
+                                    <td data-label="Ringkasan"><%= m.ringkasan ? 'Ada' : 'Belum ada' %></td>
+                                    <td data-label="Aksi">
+                                        <div class="row-actions">
+                                            <form action="/admin/materi/<%= m.id %>/pemilik" method="post" class="owner-form">
+                                                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                                <label class="sr-only" for="pemilik-<%= m.id %>">Pemilik untuk <%= m.judul %></label>
+                                                <select name="user_id" id="pemilik-<%= m.id %>">
+                                                    <% users.forEach(u => { %>
+                                                        <option value="<%= u.id %>" <%= m.user_id === u.id ? 'selected' : '' %>><%= u.nama %></option>
+                                                    <% }) %>
+                                                </select>
+                                                <button type="submit" class="secondary-button small">Tetapkan</button>
+                                            </form>
+                                            <form action="/admin/materi/<%= m.id %>/hapus" method="post" data-judul="<%= m.judul %>" class="hapus-form">
+                                                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                                <button type="submit" class="secondary-button small danger-text">Hapus</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <% }) %>
+                        </tbody>
+                    </table>
+                </div>
+            <% } %>
+        </main>
+    </div>
+
+    <dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+        <form method="dialog">
+            <div class="confirm-body">
+                <div class="confirm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m4 4v5m4-5v5"/></svg></div>
+                <div>
+                    <h2 class="confirm-title" id="confirmTitle">Hapus materi ini?</h2>
+                    <p class="confirm-text" id="confirmText"></p>
+                </div>
+            </div>
+            <div class="confirm-actions">
+                <button type="submit" value="cancel" class="secondary-button" id="confirmCancel" autofocus>Batal</button>
+                <button type="button" class="primary-button danger-button" id="confirmOk">Hapus materi</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script nonce="<%= locals.cspNonce || '' %>">
+        const dialog = document.getElementById('confirmDialog');
+        const teks = document.getElementById('confirmText');
+        let formTertunda = null;
+        document.querySelectorAll('.hapus-form').forEach(form => {
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                formTertunda = form;
+                teks.textContent = '“' + form.dataset.judul + '” akan dihapus dari akun pemiliknya. Tindakan ini tidak bisa dibatalkan.';
+                dialog.showModal();
+            });
+        });
+        dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+        document.getElementById('confirmOk').addEventListener('click', () => { dialog.close(); if (formTertunda) formTertunda.submit(); });
+    </script>
+</body>
+</html>

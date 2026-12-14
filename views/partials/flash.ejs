@@ -1,0 +1,3 @@
+<% if (locals.flash) { %>
+    <div class="alert alert-<%= flash.tipe === 'sukses' ? 'sukses' : 'galat' %>" role="status"><%= flash.teks %></div>
+<% } %>

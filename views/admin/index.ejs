@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <%- include('../partials/head') %>
+</head>
+<body>
+    <div class="app-shell">
+        <%- include('../partials/topbar') %>
+        <main>
+            <section class="page-head">
+                <h1 class="hero-title">Admin</h1>
+                <p class="page-subtitle">Kelola pengguna dan pantau pemakaian ringkasan AI.</p>
+                <nav class="admin-nav" aria-label="Menu admin">
+                    <a class="chip" href="/admin" aria-current="page">Pengguna</a>
+                    <a class="chip" href="/admin/materi">Semua materi<% if (stats.tanpaPemilik > 0) { %> <b><%= stats.tanpaPemilik %></b><% } %></a>
+                </nav>
+            </section>
+
+            <%- include('../partials/flash') %>
+
+            <ul class="stat-grid" aria-label="Statistik">
+                <li class="stat-card warna-biru"><strong><%= stats.pengguna %></strong><span>pengguna</span></li>
+                <li class="stat-card warna-kuning"><strong><%= stats.materi %></strong><span>materi</span></li>
+                <li class="stat-card warna-hijau"><strong><%= stats.ringkasan %></strong><span>ringkasan AI</span></li>
+                <li class="stat-card warna-jingga"><strong><%= stats.tanpaPemilik %></strong><span>materi tanpa pemilik</span></li>
+            </ul>
+
+            <div class="table-wrap">
+                <table class="admin-table">
+                    <caption class="sr-only">Daftar pengguna</caption>
+                    <thead>
+                        <tr><th scope="col">Nama</th><th scope="col">Email</th><th scope="col">Peran</th><th scope="col">Status</th><th scope="col">Materi</th><th scope="col">Ringkasan AI</th><th scope="col">Aksi</th></tr>
+                    </thead>
+                    <tbody>
+                        <% users.forEach(u => { %>
+                            <tr>
+                                <td data-label="Nama"><strong><%= u.nama %></strong><% if (u.id === user.id) { %> <span class="badge">kamu</span><% } %></td>
+                                <td data-label="Email"><%= u.email %></td>
+                                <td data-label="Peran"><span class="badge badge-<%= u.role %>"><%= u.role %></span></td>
+                                <td data-label="Status"><%= u.aktif ? 'Aktif' : 'Nonaktif' %></td>
+                                <td data-label="Materi"><%= u.materi %></td>
+                                <td data-label="Ringkasan AI"><%= u.ringkasan %></td>
+                                <td data-label="Aksi">
+                                    <% if (u.id !== user.id) { %>
+                                        <div class="row-actions">
+                                            <form action="/admin/pengguna/<%= u.id %>/aktif" method="post">
+                                                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                                <input type="hidden" name="aktif" value="<%= u.aktif ? 'false' : 'true' %>">
+                                                <button type="submit" class="secondary-button small"><%= u.aktif ? 'Nonaktifkan' : 'Aktifkan' %></button>
+                                            </form>
+                                            <form action="/admin/pengguna/<%= u.id %>/role" method="post">
+                                                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                                                <input type="hidden" name="role" value="<%= u.role === 'admin' ? 'mahasiswa' : 'admin' %>">
+                                                <button type="submit" class="secondary-button small"><%= u.role === 'admin' ? 'Jadikan mahasiswa' : 'Jadikan admin' %></button>
+                                            </form>
+                                        </div>
+                                    <% } else { %>
+                                        <span class="muted">-</span>
+                                    <% } %>
+                                </td>
+                            </tr>
+                        <% }) %>
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

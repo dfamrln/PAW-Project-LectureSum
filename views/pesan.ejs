@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <%- include('partials/head') %>
+</head>
+<body>
+    <div class="app-shell">
+        <%- include('partials/topbar') %>
+        <main class="form-page">
+            <section class="empty-state">
+                <h2><%= judul %></h2>
+                <p><%= teks %></p>
+                <a href="/" class="primary-button">Kembali ke dashboard</a>
+            </section>
+        </main>
+    </div>
+</body>
+</html>

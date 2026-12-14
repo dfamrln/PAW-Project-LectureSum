@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <%- include('partials/head') %>
+</head>
+<body>
+    <div class="app-shell">
+        <%- include('partials/topbar') %>
+        <main class="form-page auth-page">
+            <div class="form-head">
+                <h1>Buat akun</h1>
+                <p class="page-subtitle">Daftar gratis. Materi dan ringkasanmu hanya bisa dilihat olehmu.</p>
+            </div>
+
+            <section class="form-card auth-card">
+                <% if (errors && errors.length) { %>
+                    <div class="form-error" role="alert">
+                        <% errors.forEach(pesan => { %><div><%= pesan %></div><% }) %>
+                    </div>
+                <% } %>
+                <form action="/register" method="post" class="materi-form" novalidate>
+                    <input type="hidden" name="_csrf" value="<%= locals.csrfToken || '' %>">
+                    <div class="form-grid">
+                        <div class="field-group field-full">
+                            <label for="nama">Nama <span>*</span></label>
+                            <input type="text" id="nama" name="nama" value="<%= nilai.nama || '' %>" placeholder="Nama lengkapmu" autocomplete="name" maxlength="80" required autofocus>
+                        </div>
+                        <div class="field-group field-full">
+                            <label for="email">Email <span>*</span></label>
+                            <input type="email" id="email" name="email" value="<%= nilai.email || '' %>" placeholder="nama@email.com" autocomplete="username" maxlength="120" required>
+                        </div>
+                        <div class="field-group">
+                            <label for="password">Password <span>*</span></label>
+                            <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+                            <small class="field-hint">Minimal 8 karakter.</small>
+                        </div>
+                        <div class="field-group">
+                            <label for="konfirmasi">Ulangi password <span>*</span></label>
+                            <input type="password" id="konfirmasi" name="konfirmasi" autocomplete="new-password" minlength="8" maxlength="128" required>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <a href="/login" class="secondary-button">Sudah punya akun</a>
+                        <button type="submit" class="primary-button">Daftar</button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+</body>
+</html>
