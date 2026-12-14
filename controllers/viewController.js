@@ -1,13 +1,15 @@
 const Materi = require('../models/materiModel');
 const { normalizeSearch, buildSearchWhere, isValidId } = require('../utils/sanitize');
 const { warnaKelompok } = require('../utils/warna');
+const { milikPengguna } = require('../utils/akses');
 
 const renderDashboard = async (req, res) => {
     try {
         // Kata kunci pencarian dinormalisasi lalu dipakai sebagai nilai (bukan potongan SQL).
         const q = normalizeSearch(req.query && req.query.q);
         const daftarMateri = await Materi.findAll({
-            where: buildSearchWhere(q),
+            // Hanya materi milik pengguna yang login.
+            where: { user_id: req.user.id, ...buildSearchWhere(q) },
             order: [['mata_kuliah', 'ASC'], ['pertemuan', 'ASC'], ['createdAt', 'DESC']]
         });
 
@@ -39,6 +41,7 @@ const renderForm = async (req, res) => {
         if (id !== undefined) {
             if (!isValidId(id)) return res.status(404).send("Materi tidak ditemukan");
             materiEdit = await Materi.findByPk(id);
+            if (!milikPengguna(materiEdit, req.user)) return res.status(404).send("Materi tidak ditemukan");
         }
         
         res.render('form', { 
@@ -53,7 +56,7 @@ const renderForm = async (req, res) => {
 const renderDetail = async (req, res) => {
     try {
         const materi = await Materi.findByPk(req.params.id);
-        if (!materi) return res.status(404).send("Materi tidak ditemukan");
+        if (!milikPengguna(materi, req.user)) return res.status(404).send("Materi tidak ditemukan");
         res.render('detail', { 
             title: `${materi.judul} - Ringkasan LectureSum`, 
             materi,

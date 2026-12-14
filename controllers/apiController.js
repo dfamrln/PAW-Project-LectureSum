@@ -6,6 +6,7 @@ const warnaService = require('../services/warna.service');
 const geminiService = require('../services/gemini.service');
 const { formatAiSummary } = require('../utils/helpers');
 const { normalizeSearch, buildSearchWhere } = require('../utils/sanitize');
+const { milikPengguna } = require('../utils/akses');
 
 const SERVER_ERROR = 'Terjadi kesalahan pada server.';
 
@@ -45,7 +46,8 @@ const getMateri = async (req, res) => {
     try {
         const q = normalizeSearch(req.query && req.query.q);
         const materi = await Materi.findAll({
-            where: buildSearchWhere(q),
+            // Hanya materi milik pengguna yang login (pencarian ditambahkan ke kondisi yang sama).
+            where: { user_id: req.user.id, ...buildSearchWhere(q) },
             order: [['createdAt', 'DESC']]
         });
 
@@ -62,7 +64,8 @@ const getMateriById = async (req, res) => {
     try {
         const materi = await Materi.findByPk(req.params.id);
 
-        if (!materi) {
+        // Materi milik orang lain dijawab 404 (sama seperti tidak ada), bukan 403.
+        if (!milikPengguna(materi, req.user)) {
             return res.status(404).json({
                 message: "Materi tidak ditemukan!"
             });
@@ -80,6 +83,7 @@ const getMateriById = async (req, res) => {
 const createMateri = async (req, res) => {
     try {
         const data = pickMateriFields(req.body);
+        data.user_id = req.user.id; // pemilik selalu pengguna yang login, tidak pernah dari input
 
         if (req.file) {
             data.file_dokumen = `/uploads/docs/${req.file.filename}`;
@@ -106,11 +110,11 @@ const createMateri = async (req, res) => {
             // dalam satu transaksi supaya tidak ada materi yang tertinggal berbeda warna.
             await sequelize.transaction(async (transaction) => {
                 await Materi.create(data, { transaction });
-                await warnaService.setWarnaKursus(data.mata_kuliah, data.warna, transaction);
+                await warnaService.setWarnaKursus(data.mata_kuliah, data.warna, req.user.id, transaction);
             });
         } else {
             // Tidak memilih warna: ikut warna yang sudah dipakai mata kuliah ini (jika ada).
-            const diwarisi = await warnaService.warnaKursus(data.mata_kuliah);
+            const diwarisi = await warnaService.warnaKursus(data.mata_kuliah, req.user.id);
             if (diwarisi) data.warna = diwarisi;
             await Materi.create(data);
         }
@@ -152,23 +156,23 @@ const updateMateri = async (req, res) => {
         if (data.warna !== undefined) {
             // Warna diubah: berlaku untuk seluruh materi pada mata kuliah yang sama.
             await sequelize.transaction(async (transaction) => {
-                [updated] = await Materi.update(data, { where: { id: req.params.id }, transaction });
+                [updated] = await Materi.update(data, { where: { id: req.params.id, user_id: req.user.id }, transaction });
                 if (!updated) return;
                 let namaKursus = data.mata_kuliah;
                 if (namaKursus === undefined) {
                     const materi = await Materi.findByPk(req.params.id, { transaction });
                     namaKursus = materi && materi.mata_kuliah;
                 }
-                await warnaService.setWarnaKursus(namaKursus, data.warna, transaction);
+                await warnaService.setWarnaKursus(namaKursus, data.warna, req.user.id, transaction);
             });
         } else {
             // Pindah ke mata kuliah lain tanpa memilih warna: ikut warna mata kuliah tujuan.
             if (data.mata_kuliah !== undefined) {
-                const diwarisi = await warnaService.warnaKursus(data.mata_kuliah);
+                const diwarisi = await warnaService.warnaKursus(data.mata_kuliah, req.user.id);
                 if (diwarisi) data.warna = diwarisi;
             }
             [updated] = await Materi.update(data, {
-                where: { id: req.params.id }
+                where: { id: req.params.id, user_id: req.user.id }
             });
         }
 
@@ -193,7 +197,7 @@ const updateMateri = async (req, res) => {
 const deleteMateri = async (req, res) => {
     try {
         const deleted = await Materi.destroy({
-            where: { id: req.params.id }
+            where: { id: req.params.id, user_id: req.user.id }
         });
 
         if (!deleted) {

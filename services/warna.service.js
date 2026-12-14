@@ -5,14 +5,17 @@ const { Op, fn, col, where } = require('sequelize');
 const Materi = require('../models/materiModel');
 const { WARNA_VALID, kunciKursus } = require('../utils/warna');
 
-// Kondisi "mata kuliah sama". Nilai dikirim sebagai parameter (bukan digabung ke string SQL).
-const mataKuliahSama = (nama) => where(fn('lower', col('mata_kuliah')), kunciKursus(nama));
+// Kondisi "mata kuliah sama, milik pengguna yang sama". Warna hanya berlaku di antara materi satu pengguna.
+// Nilai dikirim sebagai parameter (bukan digabung ke string SQL).
+const mataKuliahSama = (nama, userId) => ({
+    [Op.and]: [where(fn('lower', col('mata_kuliah')), kunciKursus(nama)), { user_id: userId }]
+});
 
-// Warna yang sudah dipakai mata kuliah ini (null jika belum ada / masih otomatis).
-const warnaKursus = async (nama) => {
+// Warna yang sudah dipakai mata kuliah ini milik pengguna tersebut (null jika belum ada / masih otomatis).
+const warnaKursus = async (nama, userId) => {
     if (!kunciKursus(nama)) return null;
     const baris = await Materi.findOne({
-        where: { [Op.and]: [mataKuliahSama(nama), { warna: { [Op.ne]: null } }] },
+        where: { [Op.and]: [mataKuliahSama(nama, userId), { warna: { [Op.ne]: null } }] },
         attributes: ['warna'],
         order: [['updatedAt', 'DESC']]
     });
@@ -20,9 +23,9 @@ const warnaKursus = async (nama) => {
 };
 
 // Menyamakan warna seluruh materi pada mata kuliah ini. warna null = kembali ke otomatis.
-const setWarnaKursus = async (nama, warna, transaction) => {
+const setWarnaKursus = async (nama, warna, userId, transaction) => {
     if (!kunciKursus(nama)) return;
-    await Materi.update({ warna: warna || null }, { where: mataKuliahSama(nama), transaction });
+    await Materi.update({ warna: warna || null }, { where: mataKuliahSama(nama, userId), transaction });
 };
 
 module.exports = { warnaKursus, setWarnaKursus };

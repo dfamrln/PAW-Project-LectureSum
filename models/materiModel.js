@@ -2,6 +2,7 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('../config/appConfig');
 const { WARNA_VALID } = require('../utils/warna');
+const User = require('./userModel');
 
 const Materi = sequelize.define('Materi', {
     judul: {
@@ -60,11 +61,21 @@ const Materi = sequelize.define('Materi', {
         validate: {
             isIn: [WARNA_VALID]
         }
+    },
+
+    // Pemilik materi. null = materi lama sebelum ada akun (hanya terlihat oleh admin).
+    user_id: {
+        type: DataTypes.INTEGER,
+        allowNull: true
     }
 
 }, {
     tableName: 'materi',
     timestamps: true
 });
+
+// Satu pengguna punya banyak materi. Jika akun dihapus dari database, materinya menjadi tanpa pemilik.
+Materi.belongsTo(User, { foreignKey: 'user_id', as: 'pemilik', onDelete: 'SET NULL' });
+User.hasMany(Materi, { foreignKey: 'user_id', as: 'materi' });
 
 module.exports = Materi;
