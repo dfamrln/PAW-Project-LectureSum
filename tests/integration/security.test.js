@@ -1,14 +1,19 @@
-import { describe, it, expect, vi, afterAll } from 'vitest';
+import { describe, it, expect, vi, afterAll, beforeAll } from 'vitest';
 import request from 'supertest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Op } from 'sequelize';
 import { materiValid } from '../fixtures/materi.js';
+import { loginAgent } from '../fixtures/auth.js';
 
 const nodeRequire = createRequire(import.meta.url);
 const app = nodeRequire('../../app');
 const Materi = nodeRequire('../../models/materiModel');
+
+// "Browser" tiruan yang sudah login sebagai mahasiswa (id 1) lewat alur login sungguhan.
+let api;
+beforeAll(async () => { api = await loginAgent('mahasiswa'); });
 
 const samplePdf = path.join(__dirname, '../fixtures/sample.pdf');
 const uploadDir = path.join(__dirname, '../../public/uploads/docs');
@@ -35,7 +40,7 @@ afterAll(() => {
 // 1. Validasi input server-side
 // ------------------------------------------------------------------
 describe('Validasi server-side: POST /api/materi', () => {
-    const post = (body) => request(app).post('/api/materi').send(body);
+    const post = (body) => api.post('/api/materi').send(body);
 
     it('angka sangat besar -> 400 (bukan 500 error database) dan tidak disimpan', async () => {
         const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
@@ -85,7 +90,7 @@ describe('Validasi server-side: POST /api/materi', () => {
     });
 
     it('JSON rusak -> 400 pesan umum (tanpa stack trace)', async () => {
-        const res = await request(app).post('/api/materi').set('Content-Type', 'application/json').send('{"judul": ');
+        const res = await api.post('/api/materi').set('Content-Type', 'application/json').send('{"judul": ');
         expect(res.status).toBe(400);
         expect(res.body).toEqual({ success: false, message: 'Format JSON tidak valid.' });
         expect(JSON.stringify(res.body)).not.toMatch(/\\n\s+at |node_modules|SyntaxError/);
@@ -93,7 +98,7 @@ describe('Validasi server-side: POST /api/materi', () => {
 
     it('PUT juga divalidasi (pertemuan 0 -> 400, update tidak dipanggil)', async () => {
         const update = vi.spyOn(Materi, 'update').mockResolvedValue([1]);
-        const res = await request(app).put('/api/materi/1').send({ pertemuan: 0 });
+        const res = await api.put('/api/materi/1').send({ pertemuan: 0 });
         expect(res.status).toBe(400);
         expect(update).not.toHaveBeenCalled();
     });
@@ -105,7 +110,7 @@ describe('Validasi server-side: POST /api/materi', () => {
 describe('Sanitasi input', () => {
     it('trim spasi awal/akhir dan membuang markup HTML sebelum disimpan', async () => {
         const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
-        const res = await request(app).post('/api/materi').send({
+        const res = await api.post('/api/materi').send({
             ...materiValid, judul: '  Rizki Ramadan  ', mata_kuliah: '<b>tes</b>'
         });
         expect(res.status).toBe(201);
@@ -114,7 +119,7 @@ describe('Sanitasi input', () => {
 
     it('<script> dibuang beserta isinya', async () => {
         const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
-        await request(app).post('/api/materi').send({
+        await api.post('/api/materi').send({
             ...materiValid, judul: "<script>alert('XSS dari ' + document.cookie)</script>Judul Aman"
         });
         expect(create.mock.calls[0][0].judul).toBe('Judul Aman');
@@ -122,7 +127,7 @@ describe('Sanitasi input', () => {
 
     it('field di luar whitelist (id, ringkasan, file_dokumen) diabaikan (mass assignment)', async () => {
         const create = vi.spyOn(Materi, 'create').mockResolvedValue({});
-        await request(app).post('/api/materi').send({
+        await api.post('/api/materi').send({
             ...materiValid,
             id: 9999,
             ringkasan: '<img src=x onerror=alert(2)>',
@@ -141,7 +146,7 @@ describe('Sanitasi input', () => {
 // 3. Upload aman
 // ------------------------------------------------------------------
 describe('Keamanan upload file', () => {
-    const upload = (buffer, filename, contentType) => request(app)
+    const upload = (buffer, filename, contentType) => api
         .post('/api/materi')
         .field('judul', 'Upload').field('mata_kuliah', 'MK').field('pertemuan', '1')
         .attach('dokumen', buffer, { filename, contentType });
@@ -184,7 +189,7 @@ describe('Keamanan upload file', () => {
         // PDF valid (sample.pdf) + penanda unik di akhir file agar bisa dilacak di disk.
         const marker = uniqueMarker();
         const pdf = Buffer.concat([fs.readFileSync(samplePdf), Buffer.from(`\n%${marker}\n`)]);
-        const res = await request(app).post('/api/materi')
+        const res = await api.post('/api/materi')
             .field('judul', 'x').field('mata_kuliah', 'MK').field('pertemuan', '999')
             .attach('dokumen', pdf, { filename: 'materi.pdf', contentType: 'application/pdf' });
         expect(res.status).toBe(400);
@@ -209,13 +214,13 @@ describe('Keamanan upload file', () => {
         expect(filesWith(marker)).toHaveLength(1);
     });
 
-    it('sisa file berekstensi lain di folder upload disajikan sebagai unduhan, bukan dirender', async () => {
+    it('sisa file berekstensi lain (mis. .html) di folder upload tidak pernah disajikan', async () => {
         const legacy = path.join(uploadDir, 'legacy-uji-keamanan.html');
         fs.writeFileSync(legacy, '<script>alert(1)</script>');
         try {
-            const res = await request(app).get('/uploads/docs/legacy-uji-keamanan.html');
-            expect(res.headers['content-type']).toContain('application/octet-stream');
-            expect(res.headers['content-disposition']).toBe('attachment');
+            const res = await api.get('/uploads/docs/legacy-uji-keamanan.html');
+            expect(res.status).toBe(404);
+            expect(res.text).not.toContain('<script>');
             expect(res.headers['x-content-type-options']).toBe('nosniff');
         } finally {
             fs.rmSync(legacy, { force: true });
@@ -231,7 +236,7 @@ describe('SQL Injection', () => {
 
     it('API pencarian: payload dikirim sebagai nilai pola LIKE, bukan potongan SQL', async () => {
         const spy = vi.spyOn(Materi, 'findAll').mockResolvedValue([]);
-        const res = await request(app).get('/api/materi').query({ q: payload });
+        const res = await api.get('/api/materi').query({ q: payload });
         expect(res.status).toBe(200);
         expect(res.body).toEqual([]);
         const { where } = spy.mock.calls[0][0];
@@ -241,7 +246,7 @@ describe('SQL Injection', () => {
 
     it('dashboard pencarian: payload tidak mengubah kondisi query dan tidak menampilkan data', async () => {
         const spy = vi.spyOn(Materi, 'findAll').mockResolvedValue([]);
-        const res = await request(app).get('/').query({ q: payload });
+        const res = await api.get('/').query({ q: payload });
         expect(res.status).toBe(200);
         expect(res.text).toContain('Tidak ada materi yang cocok');
         expect(spy.mock.calls[0][0].where[Op.or][0].judul[Op.iLike]).toBe(`%${payload}%`);
@@ -249,8 +254,9 @@ describe('SQL Injection', () => {
 
     it('parameter q berupa array/objek diabaikan (tidak jadi operator query)', async () => {
         const spy = vi.spyOn(Materi, 'findAll').mockResolvedValue([]);
-        await request(app).get('/api/materi?q[$ne]=1&q[]=a');
-        expect(spy.mock.calls[0][0].where).toBeUndefined();
+        await api.get('/api/materi?q[$ne]=1&q[]=a');
+        // Hanya kondisi pemilik yang tersisa: q berbentuk array/objek diabaikan, tidak menjadi operator query.
+        expect(spy.mock.calls[0][0].where).toEqual({ user_id: 1 });
     });
 
     it.each([
@@ -259,7 +265,7 @@ describe('SQL Injection', () => {
         '/api/materi/1;DROP%20TABLE%20materi'
     ])('id berisi SQL (%s) -> 400 sebelum menyentuh database', async (url) => {
         const find = vi.spyOn(Materi, 'findByPk').mockResolvedValue(null);
-        const res = await request(app).get(url);
+        const res = await api.get(url);
         expect(res.status).toBe(400);
         expect(res.body.message).toBe('ID materi tidak valid.');
         expect(find).not.toHaveBeenCalled();
@@ -267,9 +273,9 @@ describe('SQL Injection', () => {
 
     it('halaman detail/form dengan id berisi SQL -> 404 tanpa query', async () => {
         const find = vi.spyOn(Materi, 'findByPk').mockResolvedValue(null);
-        const a = await request(app).get('/materi/1%27%20OR%20%271%27=%271');
-        const b = await request(app).get('/form').query({ id: payload });
-        const c = await request(app).get('/form?id=1&id=2'); // id ganda -> array
+        const a = await api.get('/materi/1%27%20OR%20%271%27=%271');
+        const b = await api.get('/form').query({ id: payload });
+        const c = await api.get('/form?id=1&id=2'); // id ganda -> array
         expect([a.status, b.status, c.status]).toEqual([404, 404, 404]);
         expect(find).not.toHaveBeenCalled();
     });
@@ -280,7 +286,7 @@ describe('SQL Injection', () => {
 // ------------------------------------------------------------------
 describe('HTML escaping & XSS pada halaman', () => {
     const evil = {
-        id: 1, judul: "<script>alert('XSS dari ' + document.cookie)</script>",
+        id: 1, user_id: 1, judul: "<script>alert('XSS dari ' + document.cookie)</script>",
         mata_kuliah: '<img src=x onerror=alert(1)>', pertemuan: 1, status: 'Belum dipelajari',
         file_dokumen: null, nama_file_asli: null,
         ringkasan: '### Hai <img src=x onerror=alert(2)>\n- **tebal** <script>alert(3)</script>',
@@ -289,7 +295,7 @@ describe('HTML escaping & XSS pada halaman', () => {
 
     it('dashboard: input pengguna di-escape (<%= %>), tidak menjadi elemen HTML', async () => {
         vi.spyOn(Materi, 'findAll').mockResolvedValue([evil]);
-        const res = await request(app).get('/');
+        const res = await api.get('/');
         expect(res.text).toContain('&lt;script&gt;alert(&#39;XSS dari &#39; + document.cookie)&lt;/script&gt;');
         expect(res.text).toContain('&lt;img src=x onerror=alert(1)&gt;');
         expect(res.text).not.toContain('<img src=x');
@@ -298,14 +304,14 @@ describe('HTML escaping & XSS pada halaman', () => {
 
     it('kata kunci pencarian yang dipantulkan kembali di-escape', async () => {
         vi.spyOn(Materi, 'findAll').mockResolvedValue([]);
-        const res = await request(app).get('/').query({ q: '<script>alert(1)</script>' });
+        const res = await api.get('/').query({ q: '<script>alert(1)</script>' });
         expect(res.text).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
         expect(res.text).not.toContain('<script>alert(1)</script>');
     });
 
     it('detail: ringkasan (termasuk keluaran AI) disimpan sebagai teks ter-escape, bukan HTML', async () => {
         vi.spyOn(Materi, 'findByPk').mockResolvedValue(evil);
-        const res = await request(app).get('/materi/1');
+        const res = await api.get('/materi/1');
         expect(res.status).toBe(200);
         expect(res.text).not.toContain('<img src=x');
         expect(res.text).not.toContain('<script>alert(3)');
@@ -314,7 +320,7 @@ describe('HTML escaping & XSS pada halaman', () => {
 
     it('form edit: nilai di dalam atribut value ter-escape', async () => {
         vi.spyOn(Materi, 'findByPk').mockResolvedValue({ ...evil, judul: '"><script>alert(1)</script>' });
-        const res = await request(app).get('/form').query({ id: '1' });
+        const res = await api.get('/form').query({ id: '1' });
         expect(res.text).not.toContain('"><script>alert(1)</script>');
         expect(res.text).toContain('&#34;&gt;&lt;script&gt;');
     });
@@ -326,7 +332,7 @@ describe('HTML escaping & XSS pada halaman', () => {
 describe('Content Security Policy & header keamanan', () => {
     it('halaman mengirim CSP berbasis nonce, nosniff, X-Frame-Options; tanpa X-Powered-By', async () => {
         vi.spyOn(Materi, 'findAll').mockResolvedValue([]);
-        const res = await request(app).get('/');
+        const res = await api.get('/');
         const csp = res.headers['content-security-policy'];
         expect(csp).toMatch(/script-src 'self' 'nonce-[\w+/=]+'/);
         expect(csp).not.toContain('unsafe-inline');
@@ -338,8 +344,8 @@ describe('Content Security Policy & header keamanan', () => {
 
     it('nonce pada header sama dengan nonce pada <script> inline dan berubah tiap request', async () => {
         vi.spyOn(Materi, 'findAll').mockResolvedValue([]);
-        const r1 = await request(app).get('/');
-        const r2 = await request(app).get('/');
+        const r1 = await api.get('/');
+        const r2 = await api.get('/');
         const nonce = (r) => /'nonce-([^']+)'/.exec(r.headers['content-security-policy'])[1];
         expect(r1.text).toContain(`<script nonce="${nonce(r1)}">`);
         expect(nonce(r1)).not.toBe(nonce(r2));
@@ -349,8 +355,8 @@ describe('Content Security Policy & header keamanan', () => {
         vi.spyOn(Materi, 'findAll').mockResolvedValue([
             { id: 1, judul: 'a', mata_kuliah: 'b', pertemuan: 1, status: 'Belum dipelajari', file_dokumen: '/uploads/docs/a.pdf', nama_file_asli: 'a.pdf', ringkasan: 'x' }
         ]);
-        vi.spyOn(Materi, 'findByPk').mockResolvedValue({ id: 1, judul: 'a', mata_kuliah: 'b', pertemuan: 1, status: 'Belum dipelajari', file_dokumen: '/uploads/docs/a.pdf', ringkasan: 'x', updatedAt: new Date() });
-        const pages = [await request(app).get('/'), await request(app).get('/form'), await request(app).get('/materi/1')];
+        vi.spyOn(Materi, 'findByPk').mockResolvedValue({ id: 1, user_id: 1, judul: 'a', mata_kuliah: 'b', pertemuan: 1, status: 'Belum dipelajari', file_dokumen: '/uploads/docs/a.pdf', ringkasan: 'x', updatedAt: new Date() });
+        const pages = [await api.get('/'), await api.get('/form'), await api.get('/materi/1')];
         pages.forEach(p => expect(p.text).not.toMatch(/\son[a-z]+\s*=/i));
     });
 });
