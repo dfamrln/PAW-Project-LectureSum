@@ -4,11 +4,22 @@ const sequelize = require('../config/appConfig');
 const Materi = require('../models/materiModel');
 const warnaService = require('../services/warna.service');
 const geminiService = require('../services/gemini.service');
+const { AiError } = geminiService;
 const { formatAiSummary } = require('../utils/helpers');
 const { normalizeSearch, buildSearchWhere } = require('../utils/sanitize');
 const { milikPengguna } = require('../utils/akses');
 
 const SERVER_ERROR = 'Terjadi kesalahan pada server.';
+
+// File yang baru diunggah dihapus jika materinya gagal disimpan, supaya tidak ada file yatim di public/uploads.
+const hapusFileUnggahan = (req) => {
+    if (req.file && req.file.path) fs.unlink(req.file.path, () => {});
+};
+
+// Kegagalan layanan AI dijawab dengan pesan yang jelas dan aman (tanpa detail penyedia atau kunci API).
+const jawabErrorAi = (error, res) => {
+    res.status(error.httpStatus).json({ success: false, message: error.publicMessage, code: error.code });
+};
 
 // Hanya field ini yang boleh ditulis dari request (whitelist, mencegah mass assignment).
 const pickMateriFields = (body = {}) => {
@@ -124,6 +135,8 @@ const createMateri = async (req, res) => {
         });
 
     } catch (error) {
+        hapusFileUnggahan(req);
+        if (error instanceof AiError) return jawabErrorAi(error, res);
         console.error("ERROR SAAT SIMPAN MATERI:", error);
 
         res.status(500).json({ error: SERVER_ERROR });
@@ -177,6 +190,7 @@ const updateMateri = async (req, res) => {
         }
 
         if (!updated) {
+            hapusFileUnggahan(req);
             return res.status(404).json({
                 message: "Materi tidak ditemukan!"
             });
@@ -187,6 +201,8 @@ const updateMateri = async (req, res) => {
         });
 
     } catch (error) {
+        hapusFileUnggahan(req);
+        if (error instanceof AiError) return jawabErrorAi(error, res);
         console.error("ERROR SAAT UPDATE MATERI:", error);
 
         res.status(500).json({ error: SERVER_ERROR });
