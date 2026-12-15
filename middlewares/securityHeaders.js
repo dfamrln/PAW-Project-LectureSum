@@ -24,6 +24,8 @@ const securityHeaders = (req, res, next) => {
     ].join('; '));
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    // Matikan fitur browser yang tidak dipakai aplikasi (kamera, mikrofon, lokasi).
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     next();
 };
 
