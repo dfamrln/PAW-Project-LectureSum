@@ -9,6 +9,12 @@ const { requireLogin } = require('../middlewares/auth');
 // Semua parameter :id divalidasi (bilangan bulat positif) sebelum controller dijalankan.
 router.param('id', validateIdParam('json'));
 
+// Data API bersifat pribadi per pengguna, jadi jangan disimpan di cache browser atau proxy.
+router.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+});
+
 // Dua rute ini terbuka tanpa login: cek status, dan token CSRF untuk permintaan fetch.
 router.get('/status', apiController.getStatus);
 router.get('/csrf', (req, res) => res.json({ csrfToken: res.locals.csrfToken }));
