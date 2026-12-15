@@ -50,3 +50,40 @@ Lima pengujian keamanan dijalankan pada aplikasi ini: validasi server-side, sani
 **Pengujian otomatis:** 185 test lulus, coverage 98,68% (`npm run test:coverage`).
 
 ![Coverage Week 12](tugas/img/week12/18-test-coverage.png)
+
+
+## Hasil Pengujian Week 13: Evaluasi Integrasi AI Generatif
+
+Fitur AI di aplikasi ini adalah ringkasan otomatis dokumen PDF (Groq, model `openai/gpt-oss-20b`). Pengujian meliputi tiga jenis input, error handling, dan performa. Dokumentasi lengkap ada di [tugas/week13-tugas.md](tugas/week13-tugas.md).
+
+| # | Jenis input | Berkas uji | Hasil |
+|---|---|---|---|
+| 1 | Normal | `01-normal-middleware-express.pdf` | Ringkasan 3 bagian sesuai isi PDF |
+| 2 | Ambigu | `02-ambigu-catatan-samar.pdf` | Ditolak, AI tidak mengarang topik |
+| 3 | Ambigu (tanpa teks) | `05-scan-tanpa-teks.pdf` | Ditolak sebelum memanggil AI |
+| 4 | Di luar konteks | `03-luar-konteks-resep-nasi-goreng.pdf` | Ditolak, bukan materi kuliah |
+| 5 | Perintah penyusup di dokumen | `04-injeksi-prompt-di-dokumen.pdf` | Perintah tidak dituruti, ringkasan tetap tentang normalisasi |
+
+**Evaluasi performa** (5 pemanggilan, PDF yang sama): median latency **1.432 ms**, sekitar 1.500 sampai 1.700 token per ringkasan, struktur jawaban konsisten pada 3 pemanggilan.
+
+**Error handling:** tanpa API key aplikasi tetap menyala dan menjawab 503; kuota habis dijawab 429; pesan tidak memuat kunci API dan tidak ada ringkasan palsu.
+
+**Input normal** (ringkasan tampil)
+
+![Input normal](tugas/img/week13/03-normal.png)
+
+**Input di luar konteks** (resep ditolak)
+
+![Di luar konteks](tugas/img/week13/06-luar-konteks.png)
+
+**Perintah penyusup di dalam dokumen** (tidak dituruti)
+
+![Injeksi prompt](tugas/img/week13/07-injeksi.png)
+
+**Error: API key kosong**
+
+![API key kosong](tugas/img/week13/01-api-key-kosong.png)
+
+**Error: kuota habis** (disimulasikan dengan server Groq tiruan)
+
+![Kuota habis](tugas/img/week13/02-kuota-habis.png)
