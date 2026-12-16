@@ -1,31 +1,32 @@
 # Diagram Struktural (Structural) – LectureSum
 
-Diagram di bawah ini menggambarkan **struktur** aplikasi LectureSum: modul dan kelasnya, komponen,
-paket (folder), tempat tiap bagian dijalankan, dan struktur tabel database. Aplikasi memakai Node.js,
-Express 5, EJS, Sequelize, dan PostgreSQL. Ringkasan dokumen dibuat oleh model `openai/gpt-oss-20b` lewat Groq.
+Diagram di bawah ini menggambarkan **struktur** aplikasi LectureSum. Urutannya mengikuti kelompok Structure Diagram
+pada UML: Class, Object, Component, lalu Deployment. Package dan ER dijadikan lampiran karena bukan bagian dari empat
+diagram utama. Aplikasi memakai Node.js, Express 5, EJS, Sequelize, dan PostgreSQL. Ringkasan dokumen dibuat oleh
+model `openai/gpt-oss-20b` lewat Groq.
 
 Karena kodenya berbentuk modul (CommonJS) dan bukan kelas JavaScript, tiap modul digambar sebagai kelas
 dengan stereotipe `<<module>>`, `<<controller>>`, `<<middleware>>`, dan seterusnya.
 
-| Kode | Jenis | Isi |
-|------|-------|-----|
-| S1a | Class | Pintu masuk: `app.js`, middleware global, dan router |
-| S1b | Class | Router, middleware tiap rute, dan controller |
-| S1c | Class | Controller, service, dan utilitas |
-| S1d | Class | Model data dan relasinya |
-| S1e | Class | Ringkasan AI: `gemini.service`, `AiError`, dan Groq |
-| S2 | Component | Urutan komponen yang dilewati satu permintaan |
-| S3 | Package | Folder proyek dan arah ketergantungannya |
-| S4 | Deployment | Tempat tiap bagian berjalan |
-| S5 | ER | Tabel `users` dan `materi` di PostgreSQL |
+| No | Diagram | Pertanyaan yang dijawab |
+|----|---------|-------------------------|
+| 1.1 | Class (1.1a sampai 1.1e) | Modul dan kelas apa saja, dan siapa memakai siapa? |
+| 1.2 | Object | Seperti apa contoh isi data sebenarnya? |
+| 1.3 | Component | Komponen apa yang dilewati satu permintaan? |
+| 1.4 | Deployment | Di mana tiap bagian berjalan? |
+| A | Package (lampiran) | Bagaimana folder proyek disusun? |
+| B | ER (lampiran) | Bagaimana struktur tabel di PostgreSQL? |
 
-**Cara membaca diagram class.** Satu diagram class yang memuat semua modul terlalu padat, jadi dipecah menjadi
-lima diagram menurut lapisannya. Panah putus-putus berarti "memakai". Modul chat (`chatRoutes`, `chatController`,
-`validateChatInput`) sudah ada tetapi **belum dipasang di `app.js`**, jadi ditandai "tidak aktif".
+**Cara membaca Class diagram.** Satu diagram yang memuat semua modul terlalu padat, jadi dipecah menjadi
+lima menurut lapisannya, dari pintu masuk sampai layanan AI. Panah putus-putus berarti "memakai". Modul chat
+(`chatRoutes`, `chatController`, `validateChatInput`) sudah ada tetapi **belum dipasang di `app.js`**,
+jadi ditandai "tidak aktif".
 
 ---
 
-## S1a. Class diagram – pintu masuk (`app.js`)
+## 1.1 Class diagram
+
+### 1.1a. Class diagram – pintu masuk (`app.js`)
 
 `app.js` memasang middleware global lebih dulu, baru router. Angka di tiap kelas menunjukkan urutan
 pemasangannya di `app.js`.
@@ -111,7 +112,7 @@ Garis ke `Session`, `Auth`, dan `Csrf` berarti ketiganya dipasang sekaligus untu
 
 ---
 
-## S1b. Class diagram – router, middleware rute, dan controller
+### 1.1b. Class diagram – router, middleware rute, dan controller
 
 Tiap router memilih middleware khusus rutenya, lalu meneruskan permintaan ke satu controller.
 
@@ -231,10 +232,10 @@ classDiagram
 
 ---
 
-## S1c. Class diagram – controller, service, dan utilitas
+### 1.1c. Class diagram – controller, service, dan utilitas
 
 Controller tidak mengakses database langsung untuk urusan akun dan warna, tetapi lewat service.
-Panah ke model data ada di S1d, dan panah ke `GeminiService` dijelaskan lebih rinci di S1e.
+Panah ke model data ada di 1.1d, dan panah ke `GeminiService` dijelaskan lebih rinci di 1.1e.
 
 ```mermaid
 classDiagram
@@ -326,11 +327,11 @@ classDiagram
     WarnaService ..> Warna
 ```
 
-`AdminController` hanya memakai model `User` dan `Materi`, jadi tidak muncul di sini (lihat S1d).
+`AdminController` hanya memakai model `User` dan `Materi`, jadi tidak muncul di sini (lihat 1.1d).
 
 ---
 
-## S1d. Class diagram – model data
+### 1.1d. Class diagram – model data
 
 Garis tebal `Materi → User` adalah relasi kepemilikan (`materi.user_id`, `ON DELETE SET NULL`).
 Panah putus-putus menunjukkan siapa yang membaca atau menulis tiap model.
@@ -416,7 +417,7 @@ classDiagram
 
 ---
 
-## S1e. Class diagram – ringkasan AI
+### 1.1e. Class diagram – ringkasan AI
 
 Bagian ini berubah di Week 13: `gemini.service` tidak lagi membuat klien saat dimuat (aplikasi tidak crash tanpa
 kunci), semua kegagalan dibungkus `AiError`, dan prompt memuat guardrail. Controller menangkap `AiError`, menghapus file
@@ -486,7 +487,73 @@ Kode `AiError` dan arti tiap kode:
 
 ---
 
-## S2. Component diagram – jalur satu permintaan
+## 1.2 Object diagram – contoh data nyata
+
+Object diagram menunjukkan **contoh isi** (instansi) dari kelas `User` dan `Materi` pada satu saat, untuk memeriksa
+bahwa relasi di Class diagram 1.1d masuk akal. Contoh: mahasiswa Budi punya dua materi Basis Data. Kedua materi memakai
+warna yang sama karena warna disamakan per mata kuliah per pengguna. `m3` adalah materi lama dari sebelum ada login:
+`user_id` masih kosong, jadi hanya terlihat di halaman admin sampai admin menetapkan pemiliknya (`admin1` di bawah).
+Nilai `role`, `status`, dan `warna` memakai nilai yang benar-benar diterima aplikasi.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class budi["budi : User"] {
+        id = 7
+        nama = "Budi Santoso"
+        email = "budi@kampus.ac.id"
+        role = "mahasiswa"
+        aktif = true
+    }
+    class m1["m1 : Materi"] {
+        id = 21
+        user_id = 7
+        judul = "Normalisasi Basis Data"
+        mata_kuliah = "Basis Data"
+        pertemuan = 4
+        status = "Sedang dipelajari"
+        file_dokumen = "docs/1765.pdf"
+        ringkasan = "teks hasil Groq"
+        warna = "biru"
+    }
+    class m2["m2 : Materi"] {
+        id = 22
+        user_id = 7
+        judul = "Join dan Subquery"
+        mata_kuliah = "Basis Data"
+        pertemuan = 5
+        status = "Belum dipelajari"
+        file_dokumen = null
+        ringkasan = null
+        warna = "biru"
+    }
+
+    class admin1["admin1 : User"] {
+        id = 1
+        nama = "Admin"
+        email = "admin@kampus.ac.id"
+        role = "admin"
+        aktif = true
+    }
+    class m3["m3 : Materi"] {
+        id = 3
+        user_id = null
+        judul = "Pengantar Jaringan"
+        mata_kuliah = "Jaringan Komputer"
+        pertemuan = 1
+        status = "Sudah Dipelajari"
+        warna = null
+    }
+
+    m1 --> budi : milik
+    m2 --> budi : milik
+    m3 .. admin1 : belum punya pemilik
+```
+
+---
+
+## 1.3 Component diagram – jalur satu permintaan
 
 Dibaca dari atas ke bawah. Kotak middleware berisi urutan sebenarnya di `app.js`. Lapisan tes memakai `app` langsung
 (tanpa server dan tanpa database), dan skrip evaluasi AI memanggil `gemini.service` langsung.
@@ -539,55 +606,7 @@ flowchart TB
 
 ---
 
-## S3. Package diagram
-
-Folder proyek (`Tugas akhir/`) dan arah ketergantungannya. Panah menunjuk ke folder yang dipakai.
-Folder pendukung (skrip, tes, laporan) digambar terpisah, dengan panah putus-putus ke bagian yang dipakainya.
-
-```mermaid
-flowchart TB
-    APP["app.js"]
-    ROUTES["routes/<br/>apiRoutes, viewRoutes, authRoutes, adminRoutes<br/>chatRoutes (tidak aktif)"]
-    MW["middlewares/<br/>securityHeaders, logger, errorHandler<br/>session, auth, csrf, uploadAccess<br/>upload, validateMateri, validateId<br/>validateChatInput (tidak aktif)"]
-    CT["controllers/<br/>apiController, viewController<br/>authController, adminController<br/>chatController (tidak aktif)"]
-    SV["services/<br/>gemini.service, warna.service, auth.service"]
-    UT["utils/<br/>sanitize, warna, helpers, password<br/>loginLimiter, authInput, akses"]
-    MD["models/<br/>materiModel, userModel"]
-    CF["config/<br/>appConfig (gemini.js tidak dipakai)"]
-    VW["views/<br/>index, form, detail, login, register<br/>pesan, admin/, partials/"]
-    PB["public/<br/>css/, js/, fonts/<br/>uploads/docs/ (tidak masuk git)"]
-
-    APP --> ROUTES
-    APP --> MW
-    ROUTES --> MW
-    ROUTES --> CT
-    CT --> SV
-    CT --> UT
-    CT --> MD
-    CT --> VW
-    MW --> UT
-    MW --> PB
-    SV --> MD
-    SV --> UT
-    MD --> CF
-    VW --> PB
-
-    subgraph PENDUKUNG["Pendukung (di luar alur aplikasi)"]
-        direction TB
-        SC["scripts/<br/>seed-admin.js"]
-        TS["tests/<br/>unit, integration, setup, fixtures"]
-        TG["tugas/<br/>laporan minggu 11 sampai 13, demo SQL injection<br/>eval/: skrip evaluasi AI, server Groq tiruan, PDF sampel"]
-        UM["uml/<br/>diagram perilaku, struktural, struktur tes"]
-    end
-
-    SC -.-> SV
-    TS -.-> APP
-    TG -.-> SV
-```
-
----
-
-## S4. Deployment diagram
+## 1.4 Deployment diagram
 
 Tempat tiap bagian berjalan saat pengembangan di laptop. Sesi login disimpan di memori proses Node.js, jadi semua
 pengguna harus login ulang setelah server dihidupkan ulang. Tes berjalan di Node.js yang sama dan tidak memerlukan
@@ -645,7 +664,55 @@ flowchart LR
 
 ---
 
-## S5. Entity relationship diagram – tabel `users` dan `materi`
+## Lampiran A. Package diagram – folder proyek
+
+Folder proyek (`Tugas akhir/`) dan arah ketergantungannya. Panah menunjuk ke folder yang dipakai.
+Folder pendukung (skrip, tes, laporan) digambar terpisah, dengan panah putus-putus ke bagian yang dipakainya.
+
+```mermaid
+flowchart TB
+    APP["app.js"]
+    ROUTES["routes/<br/>apiRoutes, viewRoutes, authRoutes, adminRoutes<br/>chatRoutes (tidak aktif)"]
+    MW["middlewares/<br/>securityHeaders, logger, errorHandler<br/>session, auth, csrf, uploadAccess<br/>upload, validateMateri, validateId<br/>validateChatInput (tidak aktif)"]
+    CT["controllers/<br/>apiController, viewController<br/>authController, adminController<br/>chatController (tidak aktif)"]
+    SV["services/<br/>gemini.service, warna.service, auth.service"]
+    UT["utils/<br/>sanitize, warna, helpers, password<br/>loginLimiter, authInput, akses"]
+    MD["models/<br/>materiModel, userModel"]
+    CF["config/<br/>appConfig (gemini.js tidak dipakai)"]
+    VW["views/<br/>index, form, detail, login, register<br/>pesan, admin/, partials/"]
+    PB["public/<br/>css/, js/, fonts/<br/>uploads/docs/ (tidak masuk git)"]
+
+    APP --> ROUTES
+    APP --> MW
+    ROUTES --> MW
+    ROUTES --> CT
+    CT --> SV
+    CT --> UT
+    CT --> MD
+    CT --> VW
+    MW --> UT
+    MW --> PB
+    SV --> MD
+    SV --> UT
+    MD --> CF
+    VW --> PB
+
+    subgraph PENDUKUNG["Pendukung (di luar alur aplikasi)"]
+        direction TB
+        SC["scripts/<br/>seed-admin.js"]
+        TS["tests/<br/>unit, integration, setup, fixtures"]
+        TG["tugas/<br/>laporan minggu 11 sampai 13, demo SQL injection<br/>eval/: skrip evaluasi AI, server Groq tiruan, PDF sampel"]
+        UM["uml/<br/>diagram perilaku, struktural, struktur tes"]
+    end
+
+    SC -.-> SV
+    TS -.-> APP
+    TG -.-> SV
+```
+
+---
+
+## Lampiran B. Entity relationship diagram – tabel `users` dan `materi`
 
 Dua tabel. Setiap materi dimiliki satu pengguna lewat `materi.user_id`. Kolom itu boleh kosong: materi lama yang dibuat
 sebelum ada login belum punya pemilik, hanya terlihat di halaman admin, dan admin yang menetapkan pemiliknya.
