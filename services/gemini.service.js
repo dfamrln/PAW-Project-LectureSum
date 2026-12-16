@@ -128,11 +128,7 @@ async function summarizeDocumentDetailed(text) {
         throw buatError('AI_EMPTY_RESPONSE');
     }
 
-    const tolak = REJECT_PATTERN.exec(isi);
-    if (tolak) {
-        throw buatError(tolak[1] === 'BUKAN_MATERI' ? 'AI_REJECTED_NOT_MATERIAL' : 'AI_REJECTED_UNCLEAR');
-    }
-
+    // Token dicatat dulu, juga untuk dokumen yang ditolak guardrail (panggilan itu tetap memakai kuota).
     const usage = completion.usage
         ? {
             input: completion.usage.prompt_tokens,
@@ -142,6 +138,11 @@ async function summarizeDocumentDetailed(text) {
         : null;
 
     console.log(`[AI] model=${MODEL} latency=${latencyMs}ms token masuk=${usage ? usage.input : '-'} keluar=${usage ? usage.output : '-'} total=${usage ? usage.total : '-'}`);
+
+    const tolak = REJECT_PATTERN.exec(isi);
+    if (tolak) {
+        throw buatError(tolak[1] === 'BUKAN_MATERI' ? 'AI_REJECTED_NOT_MATERIAL' : 'AI_REJECTED_UNCLEAR');
+    }
 
     return { text: isi, usage, latencyMs, model: MODEL };
 }
