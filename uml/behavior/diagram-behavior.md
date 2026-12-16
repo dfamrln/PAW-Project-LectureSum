@@ -8,14 +8,16 @@ Semua diagram mengikuti kode di folder proyek (`app.js`, `routes/`, `middlewares
 Sejak ada akun, semua halaman dan `/api/materi` memerlukan login. Ada dua peran: **mahasiswa** (mengelola materinya sendiri)
 dan **admin** (mengelola pengguna dan memoderasi materi lewat `/admin`).
 Sejak Week 13, kegagalan layanan AI dan penolakan dokumen oleh guardrail punya pesan dan status HTTP sendiri
-(dijelaskan di B2a, B3, dan B6), tidak lagi satu pesan umum.
+(dijelaskan di B2c, B3, dan B6), tidak lagi satu pesan umum.
 
 | Kode | Jenis | Isi |
 |------|-------|-----|
 | B1 | Use case | Aktor dan fungsi sistem |
-| B2a | Activity | Tambah materi (termasuk ringkasan AI dan kegagalannya) |
-| B2b | Activity | Dashboard dan pencarian |
-| B2c | Activity | Login dan penjagaan akses |
+| B2a | Activity | 1. Daftar dan masuk |
+| B2b | Activity | 2. Lihat dashboard |
+| B2c | Activity | 3 dan 4. Tambah dan edit materi (termasuk ringkasan AI dan kegagalannya) |
+| B2d | Activity | 6. Lihat ringkasan |
+| B2e | Activity | 8. Moderasi materi |
 | B3 | Sequence | Tambah materi dari browser sampai database |
 | B4 | Sequence | Membuka dashboard dengan kata kunci pencarian |
 | B5 | Sequence | Tes keamanan SQL injection dengan Vitest dan Supertest |
@@ -28,8 +30,8 @@ Sejak Week 13, kegagalan layanan AI dan penolakan dokumen oleh guardrail punya p
 
 ## B1. Use case diagram
 
-Aktor dan fungsi yang tersedia di LectureSum. Mahasiswa dan admin masuk lewat halaman `/login` yang sama.
-Layanan AI (Groq) hanya dipanggil saat dokumen PDF diunggah.
+Aktor dan fungsi utama LectureSum. Setiap use case utama punya satu activity diagram di B2 (nomornya sama dengan nomor use case).
+Mahasiswa dan admin masuk lewat halaman `/login` yang sama. Layanan AI (Groq) hanya dipanggil saat dokumen PDF diunggah.
 
 ```mermaid
 flowchart LR
@@ -38,107 +40,90 @@ flowchart LR
     ai(["Layanan AI (Groq)"])
 
     subgraph SISTEM["Sistem LectureSum"]
-        UCd(["Daftar akun"])
-        UCl(["Masuk dan keluar"])
-        UC1(["Lihat dashboard materi"])
-        UC2(["Cari materi"])
-        UC3(["Filter per mata kuliah"])
-        UC4(["Tambah materi"])
-        UC5(["Edit materi"])
-        UC6(["Hapus materi"])
-        UC7(["Lihat ringkasan materi"])
-        UC8(["Cetak atau simpan PDF"])
-        UC9(["Unduh dokumen asli"])
-        UC10(["Pilih warna mata kuliah"])
-        UC11(["Ganti tema terang atau gelap"])
-        UCv(["Validasi dan sanitasi input di server"])
-        UCu(["Unggah dokumen PDF atau TXT"])
+        UC1(["1. Daftar dan masuk"])
+        UC2(["2. Lihat dashboard"])
+        UC3(["3. Tambah materi"])
+        UC4(["4. Edit materi"])
+        UC5(["5. Hapus materi"])
+        UC6(["6. Lihat ringkasan"])
+        UC7(["7. Kelola pengguna"])
+        UC8(["8. Moderasi materi"])
         UCr(["Buat ringkasan dengan AI"])
-        UCg(["Tolak dokumen yang tidak layak diringkas"])
-        UCe(["Tampilkan pesan kegagalan AI yang jelas"])
-        UCa1(["Kelola pengguna: aktifkan, nonaktifkan, ubah peran"])
-        UCa2(["Lihat semua materi dan hapus materi bermasalah"])
-        UCa3(["Tetapkan pemilik materi lama"])
-        UCa4(["Lihat statistik pemakaian"])
     end
 
-    mhs --- UCd
-    mhs --- UCl
     mhs --- UC1
+    mhs --- UC2
+    mhs --- UC3
     mhs --- UC4
     mhs --- UC5
     mhs --- UC6
-    mhs --- UC7
-    mhs --- UC11
-    adm --- UCl
-    adm --- UCa1
-    adm --- UCa2
-    adm --- UCa4
+    adm --- UC1
+    adm --- UC7
+    adm --- UC8
     ai --- UCr
 
-    UC1 -. include .-> UCl
-    UCa1 -. include .-> UCl
-    UC2 -. extend .-> UC1
-    UC3 -. extend .-> UC1
-    UC8 -. extend .-> UC7
-    UC9 -. extend .-> UC7
-    UC4 -. include .-> UCv
-    UC5 -. include .-> UCv
-    UCu -. extend .-> UC4
-    UCu -. extend .-> UC5
-    UC10 -. extend .-> UC4
-    UC10 -. extend .-> UC5
-    UCr -. extend .-> UCu
-    UCg -. extend .-> UCr
-    UCe -. extend .-> UCr
-    UCa3 -. extend .-> UCa2
+    UC2 -. include .-> UC1
+    UC3 -. include .-> UC1
+    UCr -. extend .-> UC3
+    UCr -. extend .-> UC4
+    UC6 -. extend .-> UC2
 ```
+
+Isi tiap use case:
+
+| No | Use case | Yang termasuk di dalamnya |
+|---|---|---|
+| 1 | Daftar dan masuk | daftar akun (selalu menjadi mahasiswa), masuk, keluar |
+| 2 | Lihat dashboard | cari materi, filter per mata kuliah, warna kartu, ganti tema terang atau gelap |
+| 3 | Tambah materi | isi form, unggah PDF atau TXT, pilih warna mata kuliah, validasi di server |
+| 4 | Edit materi | sama seperti tambah, dan dokumen boleh diganti |
+| 5 | Hapus materi | menghapus materi milik sendiri beserta file-nya |
+| 6 | Lihat ringkasan | baca ringkasan, cetak atau simpan PDF, unduh dokumen asli |
+| 7 | Kelola pengguna | aktifkan atau nonaktifkan akun, ubah peran, lihat statistik pemakaian |
+| 8 | Moderasi materi | lihat semua materi, hapus materi bermasalah, tetapkan pemilik materi lama |
 
 Catatan:
 - Ringkasan AI hanya dibuat untuk **PDF**. Dokumen TXT tetap tersimpan, tetapi kartunya menampilkan "Ringkasan belum ada".
 - Dokumen yang bukan materi kuliah, terlalu samar, atau PDF hasil scan tanpa teks **tidak diringkas dan materinya tidak disimpan**. Pengguna melihat alasannya di form.
 - Mahasiswa hanya melihat dan mengubah materinya sendiri. Admin tidak memakai dashboard mahasiswa, tetapi punya halaman `/admin`.
-- Akun admin pertama dibuat lewat `npm run seed:admin`, tidak lewat form pendaftaran. Form pendaftaran selalu membuat mahasiswa.
-- Semua fungsi materi dan admin memerlukan login. Relasi include ke "Masuk dan keluar" hanya digambar untuk dua contoh agar diagram tetap terbaca.
+- Akun admin pertama dibuat lewat `npm run seed:admin`, tidak lewat form pendaftaran.
+- Use case 7 dan 8 sangat pendek alurnya (satu langkah ditambah pesan hasil), jadi hanya use case 8 yang digambar activity-nya.
 
 ---
 
-## B2a. Activity diagram – tambah materi (`POST /api/materi`)
+## B2a. Activity diagram – 1. Daftar dan masuk
 
-Versi ringkas. Rincian kode error ada di tabel di bawah diagram, dan urutan antarkomponen ada di B3.
+Pendaftaran selalu membuat akun mahasiswa lalu mengarahkan ke halaman masuk. Alur masuk di bawah berlaku untuk mahasiswa dan admin. Pesan salah sengaja sama untuk email tak terdaftar dan password salah.
 
 ```mermaid
 flowchart TD
-    A(["Mulai: mahasiswa menyimpan materi"]) --> B{"Sudah login dan token CSRF benar?"}
-    B -- tidak --> B1["Tolak: 401 atau 403"]
-    B -- ya --> C{"File dan isian valid?"}
-    C -- tidak --> C1["Hapus file yang terunggah, balas 400"]
-    C -- ya --> D{"File PDF?"}
-    D -- tidak --> G
-    D -- ya --> E["Ambil teks PDF, minta ringkasan ke AI"]
-    E --> F{"AI berhasil?"}
-    F -- tidak --> F1["Hapus file, materi tidak disimpan, balas pesan error AI"]
-    F -- ya --> G["Simpan materi beserta ringkasan dan warna"]
-    G --> Z(["Balas 201, kembali ke dashboard"])
+    R0(["Daftar: isi nama, email, password"]) --> R1{"Isian valid dan email belum terdaftar?"}
+    R1 -- tidak --> R2["Tampilkan pesan: 400 atau 409"]
+    R1 -- ya --> R3["Buat akun mahasiswa, arahkan ke halaman masuk"]
+    R3 --> A
+
+    A(["Mulai masuk: kirim email dan password"]) --> B{"Token CSRF dan isian valid?"}
+    B -- tidak --> B1["Tolak: 403 atau 400"]
+    B -- ya --> C{"Sudah 5 kali gagal dalam 15 menit?"}
+    C -- ya --> C1["Balas 429: terlalu banyak percobaan"]
+    C -- tidak --> D{"Email dan password cocok?"}
+    D -- tidak --> D1["Catat kegagalan, balas 401"]
+    D -- ya --> E{"Akun aktif?"}
+    E -- tidak --> E1["Balas 403: akun dinonaktifkan"]
+    E -- ya --> F["Buat sesi baru"]
+    F --> G{"Peran?"}
+    G -- admin --> H(["Ke /admin"])
+    G -- mahasiswa --> I(["Ke dashboard"])
 ```
 
-Penyebab AI gagal dan balasannya (berlaku juga untuk `PUT /api/materi/:id`):
-
-| Penyebab | Kode | Status |
-|---|---|---|
-| Teks PDF kurang dari 50 karakter (misalnya hasil scan) | `AI_TEXT_TOO_SHORT` | 422 |
-| Dokumen bukan materi kuliah atau terlalu samar | `AI_REJECTED_NOT_MATERIAL`, `AI_REJECTED_UNCLEAR` | 422 |
-| Kunci API kosong atau ditolak | `AI_NOT_CONFIGURED`, `AI_AUTH` | 503 |
-| Kuota habis | `AI_QUOTA` | 429 |
-| Tidak menjawab dalam 60 detik | `AI_TIMEOUT` | 504 |
-| Groq gangguan atau jawaban kosong | `AI_UNAVAILABLE`, `AI_EMPTY_RESPONSE` | 502 |
-
-Dokumen TXT atau tanpa file langsung disimpan tanpa ringkasan. Kesalahan lain (misalnya database) dibalas 500 dengan
-pesan umum, dan file yang terunggah ikut dihapus.
+Setelah login, setiap permintaan membaca ulang pengguna dari database. Akun yang dinonaktifkan atau diturunkan
+perannya langsung kehilangan akses, dan rute `/admin` menjawab 403 untuk selain admin.
 
 ---
 
-## B2b. Activity diagram – dashboard dan pencarian (`GET /`)
+---
+
+## B2b. Activity diagram – 2. Lihat dashboard (`GET /`)
 
 Kata kunci pencarian tidak pernah digabung ke string SQL, melainkan dikirim ke Sequelize sebagai parameter.
 Setiap kueri selalu dibatasi `user_id` pengguna yang login, jadi materi orang lain tidak ikut terambil.
@@ -163,28 +148,83 @@ sama selalu satu warna.
 
 ---
 
-## B2c. Activity diagram – login dan penjagaan akses
+## B2c. Activity diagram – 3 dan 4. Tambah dan edit materi
 
-Berlaku untuk mahasiswa dan admin. Pesan salah sengaja sama untuk email tak terdaftar dan password salah.
+Tambah (`POST /api/materi`) dan edit (`PUT /api/materi/:id`) memakai alur yang sama. Bedanya, pada edit materi harus milik
+pengguna itu dan dokumen baru boleh tidak dikirim. Urutan antarkomponen ada di B3.
 
 ```mermaid
 flowchart TD
-    A(["Mulai: kirim email dan password"]) --> B{"Token CSRF dan isian valid?"}
-    B -- tidak --> B1["Tolak: 403 atau 400"]
-    B -- ya --> C{"Sudah 5 kali gagal dalam 15 menit?"}
-    C -- ya --> C1["Balas 429: terlalu banyak percobaan"]
-    C -- tidak --> D{"Email dan password cocok?"}
-    D -- tidak --> D1["Catat kegagalan, balas 401"]
-    D -- ya --> E{"Akun aktif?"}
-    E -- tidak --> E1["Balas 403: akun dinonaktifkan"]
-    E -- ya --> F["Buat sesi baru"]
-    F --> G{"Peran?"}
-    G -- admin --> H(["Ke /admin"])
-    G -- mahasiswa --> I(["Ke dashboard"])
+    A(["Mulai: mahasiswa menyimpan materi"]) --> B{"Sudah login dan token CSRF benar?"}
+    B -- tidak --> B1["Tolak: 401 atau 403"]
+    B -- ya --> C{"File dan isian valid?"}
+    C -- tidak --> C1["Hapus file yang terunggah, balas 400"]
+    C -- ya --> D{"File PDF?"}
+    D -- tidak --> G
+    D -- ya --> E["Ambil teks PDF, minta ringkasan ke AI"]
+    E --> F{"AI berhasil?"}
+    F -- tidak --> F1["Hapus file, materi tidak disimpan, balas pesan error AI"]
+    F -- ya --> G["Simpan materi beserta ringkasan dan warna"]
+    G --> Z(["Balas 201 atau 200, kembali ke dashboard"])
 ```
 
-Setelah login, setiap permintaan membaca ulang pengguna dari database. Akun yang dinonaktifkan atau diturunkan
-perannya langsung kehilangan akses, dan rute `/admin` menjawab 403 untuk selain admin.
+Penyebab AI gagal dan balasannya:
+
+| Penyebab | Kode | Status |
+|---|---|---|
+| Teks PDF kurang dari 50 karakter (misalnya hasil scan) | `AI_TEXT_TOO_SHORT` | 422 |
+| Dokumen bukan materi kuliah atau terlalu samar | `AI_REJECTED_NOT_MATERIAL`, `AI_REJECTED_UNCLEAR` | 422 |
+| Kunci API kosong atau ditolak | `AI_NOT_CONFIGURED`, `AI_AUTH` | 503 |
+| Kuota habis | `AI_QUOTA` | 429 |
+| Tidak menjawab dalam 60 detik | `AI_TIMEOUT` | 504 |
+| Groq gangguan atau jawaban kosong | `AI_UNAVAILABLE`, `AI_EMPTY_RESPONSE` | 502 |
+
+Dokumen TXT atau tanpa file langsung disimpan tanpa ringkasan. Kesalahan lain (misalnya database) dibalas 500 dengan
+pesan umum, dan file yang terunggah ikut dihapus.
+
+---
+
+## B2d. Activity diagram – 6. Lihat ringkasan (`GET /materi/:id`)
+
+```mermaid
+flowchart TD
+    A(["Mulai: buka kartu materi"]) --> B{"Sudah login?"}
+    B -- tidak --> B1["Alihkan ke /login"]
+    B -- ya --> C{"Materi ada dan milik pengguna ini?"}
+    C -- tidak --> C1["Balas 404: Materi tidak ditemukan"]
+    C -- ya --> D["Tampilkan ringkasan dengan warna mata kuliah"]
+    D --> E{"Pilihan pengguna?"}
+    E -- cetak --> F["Cetak atau simpan sebagai PDF lewat browser"]
+    E -- unduh --> G["Unduh dokumen asli, hanya jika pemilik atau admin"]
+    E -- kembali --> H(["Ke dashboard"])
+```
+
+Materi orang lain dijawab 404, bukan 403, supaya keberadaannya tidak bocor. Berkas di `/uploads` juga dijawab 404 untuk orang lain. Bedanya, admin boleh membuka berkas, tetapi halaman ringkasan hanya untuk pemilik.
+
+---
+
+## B2e. Activity diagram – 8. Moderasi materi (`/admin/materi`)
+
+Hanya admin. Pada materi lama yang belum punya pemilik, admin memilih pengguna sebagai pemiliknya. Aksi pada pengguna
+(use case 7) hanya satu langkah dan hasilnya ditampilkan sebagai pesan, sehingga tidak digambar terpisah.
+
+```mermaid
+flowchart TD
+    A(["Mulai: buka /admin/materi"]) --> B{"Login dan peran admin?"}
+    B -- tidak --> B1["Alihkan ke /login atau balas 403"]
+    B -- ya --> C["Tampilkan semua materi beserta pemiliknya"]
+    C --> D{"Aksi admin?"}
+    D -- hapus --> E{"Materi ada?"}
+    E -- ya --> E1["Hapus materi, tampilkan pesan Materi dihapus"]
+    E -- tidak --> E2["Tampilkan pesan Materi tidak ditemukan"]
+    D -- tetapkan pemilik --> F{"Pengguna yang dipilih valid?"}
+    F -- ya --> F1["Ubah pemilik, tampilkan pesan sukses"]
+    F -- tidak --> F2["Tampilkan pesan Pilih pengguna yang valid"]
+    E1 --> G(["Kembali ke daftar materi"])
+    E2 --> G
+    F1 --> G
+    F2 --> G
+```
 
 ---
 
@@ -240,7 +280,7 @@ else Sesi dan token valid
                 G-->>AI: ringkasan, penanda penolakan, atau error
                 AI-->>C: ringkasan Markdown atau AiError
             end
-            alt AiError (kode dan status ada di B2a)
+            alt AiError (kode dan status ada di B2c)
                 C->>C: hapus file yang baru diunggah
                 C-->>B: 422, 429, 502, 503, atau 504 (JSON message dan code)
                 B-->>U: Pesan tampil di form, materi tidak tersimpan
