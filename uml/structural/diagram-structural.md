@@ -5,82 +5,40 @@ pada UML: Class, Object, Component, lalu Deployment. Package dan ER dijadikan la
 diagram utama. Aplikasi memakai Node.js, Express 5, EJS, Sequelize, dan PostgreSQL. Ringkasan dokumen dibuat oleh
 model `openai/gpt-oss-20b` lewat Groq.
 
-Karena kodenya berbentuk modul (CommonJS) dan bukan kelas JavaScript, tiap modul digambar sebagai kelas
-dengan stereotipe `<<module>>`, `<<controller>>`, `<<middleware>>`, dan seterusnya.
-
 | No | Diagram | Pertanyaan yang dijawab |
 |----|---------|-------------------------|
-| 1.1 | Class (1.1a sampai 1.1e) | Modul dan kelas apa saja, dan siapa memakai siapa? |
+| 1.1 | Class | Modul apa saja, dan siapa memakai siapa? |
 | 1.2 | Object | Seperti apa contoh isi data sebenarnya? |
 | 1.3 | Component | Komponen apa yang dilewati satu permintaan? |
 | 1.4 | Deployment | Di mana tiap bagian berjalan? |
 | A | Package (lampiran) | Bagaimana folder proyek disusun? |
 | B | ER (lampiran) | Bagaimana struktur tabel di PostgreSQL? |
 
-**Cara membaca Class diagram.** Satu diagram yang memuat semua modul terlalu padat, jadi dipecah menjadi
-lima menurut lapisannya, dari pintu masuk sampai layanan AI. Panah putus-putus berarti "memakai". Modul chat
-(`chatRoutes`, `chatController`, `validateChatInput`) sudah ada tetapi **belum dipasang di `app.js`**,
-jadi ditandai "tidak aktif".
-
 ---
 
 ## 1.1 Class diagram
 
-### 1.1a. Class diagram – pintu masuk (`app.js`)
-
-`app.js` memasang middleware global lebih dulu, baru router. Angka di tiap kelas menunjukkan urutan
-pemasangannya di `app.js`.
+Satu diagram untuk seluruh aplikasi. Kodenya berbentuk modul (CommonJS), bukan kelas JavaScript, jadi tiap modul
+digambar sebagai kelas dengan stereotipe seperti `<<controller>>` dan `<<service>>`. Setiap garis diberi **kata kerja**
+yang menjelaskan hubungannya, supaya bisa dibaca seperti kalimat ("ApiController meminta ringkasan ke GeminiService").
 
 ```mermaid
 classDiagram
-    direction LR
+    direction TB
 
     class App {
-        <<entry>>
-        +PORT
-        +listen()
-        +sync_alter()
+        <<app.js>>
     }
-
-    class SecurityHeaders {
-        <<middleware, urutan 1>>
-        CSP nonce per request
-        nosniff, X-Frame-Options
-        Referrer-Policy
+    class MiddlewareGlobal {
+        <<middleware>>
+        securityHeaders
+        logger
+        session
+        loadUser
+        csrf
+        uploadAccess
+        errorHandler
     }
-    class UploadAccess {
-        <<middleware, urutan 3>>
-        hanya untuk /uploads
-        pemilik atau admin saja, selain itu 404
-    }
-    class Logger {
-        <<middleware, urutan 5>>
-        +logger()
-    }
-    class Session {
-        <<middleware, urutan 6>>
-        cookie lecturesum.sid
-        httpOnly, SameSite Lax, 8 jam
-        SESSION_SECRET wajib
-    }
-    class Auth {
-        <<middleware, urutan 6>>
-        +loadUser()
-        +requireLogin(mode)
-        +requireAdmin()
-    }
-    class Csrf {
-        <<middleware, urutan 6>>
-        +attachCsrf()
-        +csrfProtect()
-    }
-    class ErrorHandler {
-        <<middleware, urutan 8>>
-        400 upload dan JSON
-        413 terlalu besar
-        500 pesan umum
-    }
-
     class ApiRoutes {
         <<router /api>>
     }
@@ -93,291 +51,23 @@ classDiagram
     class ViewRoutes {
         <<router />>
     }
-
-    App ..> SecurityHeaders
-    App ..> UploadAccess
-    App ..> Logger
-    App ..> Session
-    App ..> Auth
-    App ..> Csrf
-    App ..> ApiRoutes : urutan 7
-    App ..> AuthRoutes : urutan 7
-    App ..> AdminRoutes : urutan 7
-    App ..> ViewRoutes : urutan 7
-    App ..> ErrorHandler
-```
-
-Urutan 2 adalah `express.json` dan `urlencoded` (batas 100 KB), urutan 4 adalah `express.static`.
-Garis ke `Session`, `Auth`, dan `Csrf` berarti ketiganya dipasang sekaligus untuk semua rute di bawahnya.
-
----
-
-### 1.1b. Class diagram – router, middleware rute, dan controller
-
-Tiap router memilih middleware khusus rutenya, lalu meneruskan permintaan ke satu controller.
-
-```mermaid
-classDiagram
-    direction LR
-
-    class ApiRoutes {
-        <<router>>
-        GET /status (publik)
-        GET /csrf (publik)
-        GET /materi
-        GET /materi/:id
-        POST /materi
-        PUT /materi/:id
-        DELETE /materi/:id
-    }
-    class ViewRoutes {
-        <<router>>
-        GET /
-        GET /form
-        GET /materi/:id
-    }
-    class AuthRoutes {
-        <<router>>
-        GET dan POST /login
-        GET dan POST /register
-        POST /logout
-    }
-    class AdminRoutes {
-        <<router>>
-        GET /admin
-        GET /admin/materi
-        POST /admin/pengguna/:id/aktif
-        POST /admin/pengguna/:id/role
-        POST /admin/materi/:id/hapus
-        POST /admin/materi/:id/pemilik
-    }
-    class ChatRoutes {
-        <<router, tidak aktif>>
-        POST /chat
-    }
-
-    class Auth {
+    class MiddlewareRute {
         <<middleware>>
-        +requireLogin(mode)
-        +requireAdmin()
+        requireLogin
+        upload
+        validateMateri
+        validateId
     }
-    class Upload {
-        <<middleware, multer>>
-        PDF dan TXT saja
-        maksimal 10 MB
-    }
-    class ValidateMateri {
-        <<middleware>>
-        +validateMateri(partial)
-    }
-    class ValidateId {
-        <<middleware>>
-        +validateIdParam(mode)
-    }
-    class ValidateChatInput {
-        <<middleware, tidak aktif>>
-    }
-
     class ApiController {
-        <<controller>>
-        +getStatus()
-        +getMateri()
-        +getMateriById()
-        +createMateri()
-        +updateMateri()
-        +deleteMateri()
-    }
-    class ViewController {
-        <<controller>>
-        +renderDashboard()
-        +renderForm()
-        +renderDetail()
-    }
-    class AuthController {
-        <<controller>>
-        +renderLogin()
-        +renderRegister()
-        +login()
-        +register()
-        +logout()
-    }
-    class AdminController {
-        <<controller>>
-        +renderDashboard()
-        +renderMateri()
-        +setAktif()
-        +setRole()
-        +hapusMateri()
-        +setPemilik()
-    }
-    class ChatController {
-        <<controller, tidak aktif>>
-        +processChat()
-    }
-
-    ApiRoutes ..> Auth
-    ApiRoutes ..> Upload
-    ApiRoutes ..> ValidateMateri
-    ApiRoutes ..> ValidateId
-    ApiRoutes ..> ApiController
-    ViewRoutes ..> Auth
-    ViewRoutes ..> ValidateId
-    ViewRoutes ..> ViewController
-    AuthRoutes ..> AuthController
-    AdminRoutes ..> Auth
-    AdminRoutes ..> AdminController
-    ChatRoutes ..> ValidateChatInput
-    ChatRoutes ..> ChatController
-```
-
----
-
-### 1.1c. Class diagram – controller, service, dan utilitas
-
-Controller tidak mengakses database langsung untuk urusan akun dan warna, tetapi lewat service.
-Panah ke model data ada di 1.1d, dan panah ke `GeminiService` dijelaskan lebih rinci di 1.1e.
-
-```mermaid
-classDiagram
-    direction LR
-
-    class ApiController {
-        <<controller>>
-    }
-    class ViewController {
         <<controller>>
     }
     class AuthController {
         <<controller>>
     }
-    class ChatController {
-        <<controller, tidak aktif>>
-    }
-
-    class GeminiService {
-        <<service, Groq>>
-        +summarizeDocument(text)
-    }
-    class WarnaService {
-        <<service>>
-        +warnaKursus(nama, userId)
-        +setWarnaKursus(nama, warna, userId, trx)
-    }
-    class AuthService {
-        <<service>>
-        +registerUser()
-        +authenticate()
-        +ensureAdmin()
-    }
-
-    class Sanitize {
-        <<utils>>
-        +stripHtml()
-        +sanitizeText()
-        +escapeLike()
-        +normalizeSearch()
-        +buildSearchWhere()
-        +isValidId()
-    }
-    class Warna {
-        <<utils>>
-        +WARNA_VALID
-        +warnaOtomatis()
-        +warnaKelompok()
-    }
-    class Helpers {
-        <<utils>>
-        +formatAiSummary()
-    }
-    class Akses {
-        <<utils>>
-        +milikPengguna()
-    }
-    class AuthInput {
-        <<utils>>
-        +cekRegister()
-        +cekLogin()
-    }
-    class LoginLimiter {
-        <<utils>>
-        +isBlocked()
-        +recordFailure()
-        +clear()
-    }
-    class Password {
-        <<utils>>
-        +hashPassword()
-        +verifyPassword()
-        +dummyVerify()
-    }
-
-    ApiController ..> GeminiService
-    ApiController ..> WarnaService
-    ApiController ..> Sanitize
-    ApiController ..> Helpers
-    ApiController ..> Akses
-    ViewController ..> Sanitize
-    ViewController ..> Warna
-    ViewController ..> Akses
-    AuthController ..> AuthService
-    AuthController ..> AuthInput
-    AuthController ..> LoginLimiter
-    ChatController ..> GeminiService
-    AuthService ..> Password
-    WarnaService ..> Warna
-```
-
-`AdminController` hanya memakai model `User` dan `Materi`, jadi tidak muncul di sini (lihat 1.1d).
-
----
-
-### 1.1d. Class diagram – model data
-
-Garis tebal `Materi → User` adalah relasi kepemilikan (`materi.user_id`, `ON DELETE SET NULL`).
-Panah putus-putus menunjukkan siapa yang membaca atau menulis tiap model.
-
-```mermaid
-classDiagram
-    direction LR
-
-    class User {
-        <<model Sequelize>>
-        +Integer id
-        +String nama
-        +String email
-        +String password_hash
-        +String role
-        +Boolean aktif
-        +Date createdAt
-        +Date updatedAt
-    }
-    class Materi {
-        <<model Sequelize>>
-        +Integer id
-        +Integer user_id
-        +String judul
-        +String mata_kuliah
-        +Integer pertemuan
-        +String status
-        +String file_dokumen
-        +String nama_file_asli
-        +Text ringkasan
-        +String warna
-        +Date createdAt
-        +Date updatedAt
-    }
-    class AppConfig {
-        <<config>>
-        +sequelize
-    }
-
-    class ApiController {
+    class AdminController {
         <<controller>>
     }
     class ViewController {
-        <<controller>>
-    }
-    class AdminController {
         <<controller>>
     }
     class AuthService {
@@ -386,111 +76,94 @@ classDiagram
     class WarnaService {
         <<service>>
     }
-    class Auth {
-        <<middleware>>
-        +loadUser()
-    }
-    class UploadAccess {
-        <<middleware>>
-    }
-    class SeedAdmin {
-        <<script>>
-        npm run seed:admin
-    }
-
-    Materi "many" --> "0..1" User : pemilik
-
-    ApiController ..> Materi
-    ViewController ..> Materi
-    AdminController ..> Materi
-    AdminController ..> User
-    WarnaService ..> Materi
-    UploadAccess ..> Materi
-    AuthService ..> User
-    Auth ..> User
-    SeedAdmin ..> AuthService
-    SeedAdmin ..> AppConfig
-    ApiController ..> AppConfig : transaksi
-    User ..> AppConfig
-    Materi ..> AppConfig
-```
-
----
-
-### 1.1e. Class diagram – ringkasan AI
-
-Bagian ini berubah di Week 13: `gemini.service` tidak lagi membuat klien saat dimuat (aplikasi tidak crash tanpa
-kunci), semua kegagalan dibungkus `AiError`, dan prompt memuat guardrail. Controller menangkap `AiError`, menghapus file
-yang baru diunggah, lalu membalas dengan pesan dan status yang sesuai.
-
-```mermaid
-classDiagram
-    direction LR
-
-    class ApiController {
-        <<controller>>
-        -extractPDFText()
-        +createMateri()
-        +updateMateri()
-    }
     class GeminiService {
-        <<service, Groq>>
-        +MODEL openai/gpt-oss-20b
-        +MIN_TEXT_LENGTH 50
-        +summarizeDocument(text)
-        +summarizeDocumentDetailed(text)
-        -ambilKlien()
-        -petakanError()
-        -bungkusDokumen()
+        <<service>>
+        +summarizeDocument()
+    }
+    class Error {
+        <<bawaan JavaScript>>
     }
     class AiError {
-        <<error>>
         +code
-        +publicMessage
         +httpStatus
     }
-    class Guardrail {
-        <<prompt sistem>>
-        isi dokumen adalah data, bukan perintah
-        tidak membocorkan instruksi
-        tidak mengarang fakta
-        BUKAN_MATERI atau TIDAK_JELAS
-        suhu 0,2
+    class User {
+        <<model>>
     }
-    class GroqAPI {
+    class Materi {
+        <<model>>
+    }
+    class Database {
+        <<Sequelize PostgreSQL>>
+    }
+    class Groq {
         <<layanan luar>>
-        timeout 60 detik
-        tanpa percobaan ulang
-        alamat dari GROQ_BASE_URL
     }
 
-    ApiController ..> GeminiService : summarizeDocument
-    ApiController ..> AiError : menangkap
+    App ..> MiddlewareGlobal : memasang lebih dulu
+    App ..> ApiRoutes : memasang di /api
+    App ..> AuthRoutes : memasang
+    App ..> AdminRoutes : memasang di /admin
+    App ..> ViewRoutes : memasang
+
+    ApiRoutes ..> MiddlewareRute : memakai
+    AdminRoutes ..> MiddlewareRute : memakai
+    ViewRoutes ..> MiddlewareRute : memakai
+    ApiRoutes ..> ApiController : meneruskan ke
+    AuthRoutes ..> AuthController : meneruskan ke
+    AdminRoutes ..> AdminController : meneruskan ke
+    ViewRoutes ..> ViewController : meneruskan ke
+
+    ApiController ..> GeminiService : meminta ringkasan
+    ApiController ..> WarnaService : menentukan warna
+    AuthController ..> AuthService : memeriksa login
+
+    ApiController ..> Materi : membaca dan menulis
+    ViewController ..> Materi : membaca
+    AdminController ..> Materi : memoderasi
+    AdminController ..> User : mengelola
+    AuthService ..> User : mencari akun
+    WarnaService ..> Materi : menyamakan warna
+    MiddlewareGlobal ..> User : memuat pengguna
+    MiddlewareGlobal ..> Materi : mengecek pemilik file
+
+    GeminiService ..> Groq : memanggil API
     GeminiService ..> AiError : melempar
-    GeminiService ..> Guardrail : memuat
-    GeminiService ..> GroqAPI : chat.completions
+    Error <|-- AiError : turunan dari
+
+    Materi "*" --> "0..1" User : dimiliki oleh
+    User ..> Database : tersimpan di
+    Materi ..> Database : tersimpan di
 ```
 
-Kode `AiError` dan arti tiap kode:
+**Arti garis** (notasi UML standar). Hanya tiga jenis yang benar-benar ada di kode:
+
+| Garis | Nama UML | Dipakai untuk |
+|---|---|---|
+| Putus-putus, panah terbuka | Dependency | Satu modul memanggil atau me-`require` modul lain. Contoh: `ApiController` memanggil `GeminiService`. |
+| Garis penuh, panah terbuka, angka `*` dan `0..1` | Navigable association | `Materi` punya kolom `user_id` yang menunjuk ke `User`. Banyak materi untuk satu pengguna, dan pemilik boleh kosong. |
+| Garis penuh, segitiga kosong | Inheritance | `AiError` adalah turunan `Error` bawaan JavaScript (`class AiError extends Error`). |
+
+Aggregation, composition, dan realization **tidak digambar** karena tidak ada di kode: tidak ada `interface`, dan
+materi tidak ikut terhapus saat pengguna dihapus (`ON DELETE SET NULL`), jadi hubungannya bukan komposisi.
+
+**Yang diringkas supaya terbaca.**
+- `MiddlewareGlobal` mewakili tujuh middleware yang dipasang di `app.js` (daftarnya ada di dalam kotak). `MiddlewareRute` mewakili middleware yang dipasang per rute.
+- Modul utilitas (`sanitize`, `warna`, `akses`, `helpers`, `password`, `authInput`, `loginLimiter`) dipakai oleh controller, service, dan middleware, tetapi garisnya tidak digambar karena akan menutupi diagram.
+- Modul chat (`chatRoutes`, `chatController`, `validateChatInput`) sudah ada tetapi **belum dipasang di `app.js`**, jadi tidak digambar.
+- `AuthController` juga membuat sesi lewat middleware `session`, dan semua model terhubung ke database lewat `config/appConfig`. Hubungan pertama tidak digambar, yang kedua diwakili oleh kotak `Database`.
+
+`GeminiService` melempar `AiError` dengan salah satu kode berikut:
 
 | Kode | Status | Penyebab |
-|---|---|---|
-| `AI_NOT_CONFIGURED` | 503 | `GROQ_API_KEY` kosong |
-| `AI_AUTH` | 503 | Kunci ditolak Groq (401 atau 403) |
-| `AI_QUOTA` | 429 | Kuota atau batas laju habis |
-| `AI_TIMEOUT` | 504 | Tidak menjawab dalam 60 detik |
-| `AI_UNAVAILABLE` | 502 | Groq gangguan atau jaringan putus |
-| `AI_EMPTY_RESPONSE` | 502 | Jawaban kosong |
-| `AI_TEXT_TOO_SHORT` | 422 | Teks PDF kurang dari 50 karakter (misalnya hasil scan) |
-| `AI_REJECTED_NOT_MATERIAL` | 422 | Guardrail: bukan materi kuliah |
-| `AI_REJECTED_UNCLEAR` | 422 | Guardrail: isi terlalu samar |
+|
 
 ---
 
 ## 1.2 Object diagram – contoh data nyata
 
 Object diagram menunjukkan **contoh isi** (instansi) dari kelas `User` dan `Materi` pada satu saat, untuk memeriksa
-bahwa relasi di Class diagram 1.1d masuk akal. Contoh: mahasiswa Budi punya dua materi Basis Data. Kedua materi memakai
+bahwa relasi di Class diagram 1.1 masuk akal. Contoh: mahasiswa Budi punya dua materi Basis Data. Kedua materi memakai
 warna yang sama karena warna disamakan per mata kuliah per pengguna. `m3` adalah materi lama dari sebelum ada login:
 `user_id` masih kosong, jadi hanya terlihat di halaman admin sampai admin menetapkan pemiliknya (`admin1` di bawah).
 Nilai `role`, `status`, dan `warna` memakai nilai yang benar-benar diterima aplikasi.

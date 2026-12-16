@@ -8,17 +8,14 @@ Semua diagram mengikuti kode di folder proyek (`app.js`, `routes/`, `middlewares
 Sejak ada akun, semua halaman dan `/api/materi` memerlukan login. Ada dua peran: **mahasiswa** (mengelola materinya sendiri)
 dan **admin** (mengelola pengguna dan memoderasi materi lewat `/admin`).
 Sejak Week 13, kegagalan layanan AI dan penolakan dokumen oleh guardrail punya pesan dan status HTTP sendiri
-(dijelaskan di B2a-2, B3, dan B6), tidak lagi satu pesan umum.
+(dijelaskan di B2a, B3, dan B6), tidak lagi satu pesan umum.
 
 | Kode | Jenis | Isi |
 |------|-------|-----|
 | B1 | Use case | Aktor dan fungsi sistem |
-| B2a-1 | Activity | Tambah materi, bagian 1: gerbang keamanan sampai validasi |
-| B2a-2 | Activity | Tambah materi, bagian 2: ringkasan AI, kegagalan, dan penyimpanan |
-| B2b | Activity | Dashboard dan pencarian (`GET /`) |
-| B2c | Activity | Menentukan warna kartu mata kuliah |
-| B2d-1 | Activity | Login (`POST /login`) |
-| B2d-2 | Activity | Penjagaan akses pada setiap permintaan (sesi dan peran) |
+| B2a | Activity | Tambah materi (termasuk ringkasan AI dan kegagalannya) |
+| B2b | Activity | Dashboard dan pencarian |
+| B2c | Activity | Login dan penjagaan akses |
 | B3 | Sequence | Tambah materi dari browser sampai database |
 | B4 | Sequence | Membuka dashboard dengan kata kunci pencarian |
 | B5 | Sequence | Tes keamanan SQL injection dengan Vitest dan Supertest |
@@ -106,179 +103,88 @@ Catatan:
 
 ---
 
-## B2a-1. Activity diagram – tambah materi, bagian 1: gerbang keamanan
+## B2a. Activity diagram – tambah materi (`POST /api/materi`)
 
-Urutan mengikuti `app.js` dan `routes/apiRoutes.js`: sesi dan CSRF, login, upload, validasi, lalu controller.
-Validasi yang gagal menghapus file yang sudah terunggah. Kelanjutannya ada di B2a-2.
-
-```mermaid
-flowchart TD
-    A(["Mulai: POST /api/materi (multipart/form-data)"]) --> B["securityHeaders, express.json dan urlencoded (batas 100 KB)"]
-    B --> C1["session dan loadUser: baca pengguna dari database"]
-    C1 --> C2{"Token CSRF di header X-CSRF-Token cocok dengan token sesi?"}
-    C2 -- tidak --> C3["Balas 403: Token keamanan tidak valid"]
-    C2 -- ya --> C4{"requireLogin: sudah login dan akun aktif?"}
-    C4 -- tidak --> C5["Balas 401: Silakan login terlebih dahulu"]
-    C4 -- ya --> D{"upload.single: PDF atau TXT, ukuran 10 MB atau kurang?"}
-    D -- tidak --> E["errorHandler membalas 400 dengan pesan upload"]
-    D -- ya --> F["validateMateri: sanitasi teks, cek judul, mata kuliah, pertemuan 1 sampai 100, status, warna"]
-    F --> G{"Semua valid dan, untuk PDF, isi file diawali tanda PDF?"}
-    G -- tidak --> H["Hapus file yang sudah terunggah, balas 400 beserta daftar errors"]
-    G -- ya --> Z(["Lanjut ke createMateri (B2a-2)"])
-```
-
----
-
-## B2a-2. Activity diagram – tambah materi, bagian 2: ringkasan AI dan penyimpanan
-
-`createMateri` hanya mengambil field yang diizinkan (whitelist) dan mengisi `user_id` dari sesi login.
-Setiap kegagalan AI memakai satu `AiError` dengan kode, pesan, dan status HTTP sendiri. Aturan yang sama berlaku
-saat mengganti dokumen lewat `PUT /api/materi/:id`.
+Versi ringkas. Rincian kode error ada di tabel di bawah diagram, dan urutan antarkomponen ada di B3.
 
 ```mermaid
 flowchart TD
-    A(["Mulai: createMateri menerima data yang sudah valid"]) --> J{"Ada file dokumen?"}
-    J -- tidak --> N
-    J -- ya --> L{"Jenis file?"}
-    L -- TXT --> N
-    L -- PDF --> L1["pdf-parse mengambil teks, dipotong 20.000 karakter"]
-    L1 --> L2{"Teks (setelah spasi dirapikan) 50 karakter atau lebih?"}
-    L2 -- "tidak: AI_TEXT_TOO_SHORT, 422" --> GAGAL
-    L2 -- ya --> L3{"GROQ_API_KEY terisi?"}
-    L3 -- "tidak: AI_NOT_CONFIGURED, 503" --> GAGAL
-    L3 -- ya --> L4["Kirim ke Groq: prompt guardrail, teks dibungkus tag dokumen, suhu 0,2, timeout 60 detik, tanpa percobaan ulang"]
-    L4 --> L5{"Hasil panggilan?"}
-    L5 -- "401 atau 403" --> GAGAL
-    L5 -- "429" --> GAGAL
-    L5 -- "lewat 60 detik" --> GAGAL
-    L5 -- "error lain" --> GAGAL
-    L5 -- "kosong" --> GAGAL
-    L5 -- "ditolak guardrail" --> GAGAL
-    L5 -- ringkasan --> L6["Ringkasan disimpan di field ringkasan"]
-    L6 --> N
-
-    GAGAL["Gagal: hapus file yang baru diunggah, materi tidak disimpan, balas JSON success false dengan message dan code. Detail penyedia hanya masuk log server"]
-    GAGAL --> X(["Selesai dengan error"])
-
-    N{"Field warna dikirim?"}
-    N -- ya --> N1["Transaksi: Materi.create, lalu setWarnaKursus menyamakan warna semua materi milik pengguna pada mata kuliah itu"]
-    N -- tidak --> N2["warnaKursus: ikut warna mata kuliah milik pengguna itu yang sudah ada, lalu Materi.create"]
-    N1 --> Z(["Balas 201: Materi ditambahkan"])
-    N2 --> Z
+    A(["Mulai: mahasiswa menyimpan materi"]) --> B{"Sudah login dan token CSRF benar?"}
+    B -- tidak --> B1["Tolak: 401 atau 403"]
+    B -- ya --> C{"File dan isian valid?"}
+    C -- tidak --> C1["Hapus file yang terunggah, balas 400"]
+    C -- ya --> D{"File PDF?"}
+    D -- tidak --> G
+    D -- ya --> E["Ambil teks PDF, minta ringkasan ke AI"]
+    E --> F{"AI berhasil?"}
+    F -- tidak --> F1["Hapus file, materi tidak disimpan, balas pesan error AI"]
+    F -- ya --> G["Simpan materi beserta ringkasan dan warna"]
+    G --> Z(["Balas 201, kembali ke dashboard"])
 ```
 
-Kode dan status untuk tiap cabang kegagalan:
+Penyebab AI gagal dan balasannya (berlaku juga untuk `PUT /api/materi/:id`):
 
-| Cabang | Kode | Status |
+| Penyebab | Kode | Status |
 |---|---|---|
-| Teks kurang dari 50 karakter (misalnya PDF hasil scan) | `AI_TEXT_TOO_SHORT` | 422 |
-| Kunci API kosong | `AI_NOT_CONFIGURED` | 503 |
-| Groq membalas 401 atau 403 | `AI_AUTH` | 503 |
-| Groq membalas 429 (kuota atau batas laju) | `AI_QUOTA` | 429 |
+| Teks PDF kurang dari 50 karakter (misalnya hasil scan) | `AI_TEXT_TOO_SHORT` | 422 |
+| Dokumen bukan materi kuliah atau terlalu samar | `AI_REJECTED_NOT_MATERIAL`, `AI_REJECTED_UNCLEAR` | 422 |
+| Kunci API kosong atau ditolak | `AI_NOT_CONFIGURED`, `AI_AUTH` | 503 |
+| Kuota habis | `AI_QUOTA` | 429 |
 | Tidak menjawab dalam 60 detik | `AI_TIMEOUT` | 504 |
-| Error lain atau jaringan putus | `AI_UNAVAILABLE` | 502 |
-| Jawaban kosong | `AI_EMPTY_RESPONSE` | 502 |
-| Guardrail: bukan materi kuliah | `AI_REJECTED_NOT_MATERIAL` | 422 |
-| Guardrail: isi terlalu samar | `AI_REJECTED_UNCLEAR` | 422 |
+| Groq gangguan atau jawaban kosong | `AI_UNAVAILABLE`, `AI_EMPTY_RESPONSE` | 502 |
 
-Kesalahan lain (misalnya database) ditangkap `try/catch` controller, file unggahan juga dihapus, dan dibalas 500
-dengan pesan umum "Terjadi kesalahan pada server." Detail kesalahan hanya masuk log server.
+Dokumen TXT atau tanpa file langsung disimpan tanpa ringkasan. Kesalahan lain (misalnya database) dibalas 500 dengan
+pesan umum, dan file yang terunggah ikut dihapus.
 
 ---
 
 ## B2b. Activity diagram – dashboard dan pencarian (`GET /`)
 
-Kata kunci pencarian tidak pernah digabung ke string SQL. Nilainya dikirim ke Sequelize sebagai parameter. Setiap kueri selalu dibatasi `user_id` pengguna yang login, jadi materi orang lain tidak pernah ikut terambil.
+Kata kunci pencarian tidak pernah digabung ke string SQL, melainkan dikirim ke Sequelize sebagai parameter.
+Setiap kueri selalu dibatasi `user_id` pengguna yang login, jadi materi orang lain tidak ikut terambil.
 
 ```mermaid
 flowchart TD
-    A(["Mulai: GET / atau GET /?q=kata"]) --> B["securityHeaders membuat nonce CSP"]
-    B --> B1{"Sudah login? loadUser dan requireLogin"}
-    B1 -- tidak --> B2["Alihkan ke /login"]
-    B1 -- ya --> C["normalizeSearch: hanya string, buang karakter kontrol, rapikan spasi, maksimal 100 karakter"]
-    C --> D{"Kata kunci kosong?"}
-    D -- ya --> E["where hanya berisi user_id pengguna yang login"]
-    D -- tidak --> F["buildSearchWhere: escapeLike lalu Op.iLike pada judul atau mata kuliah, digabung dengan user_id"]
-    E --> G["Materi.findAll diurutkan: mata kuliah, pertemuan, terbaru"]
-    F --> G
-    G --> H["Kelompokkan materi per nama mata kuliah, tanpa membedakan kapital"]
-    H --> I["warnaKelompok menentukan warna tiap kelompok"]
-    I --> J["Render index.ejs: semua nilai di-escape oleh EJS"]
-    J --> K{"Ada materi?"}
-    K -- ya --> L["Tampilkan kartu, hitung progres, chip filter per mata kuliah"]
-    K -- tidak --> M["Tampilkan keadaan kosong, atau pesan tidak ada hasil jika sedang mencari"]
-    L --> Z(["Balas 200 HTML dengan CSP"])
-    M --> Z
-    J -. error .-> X["Balas 500: Gagal memuat dashboard"]
+    A(["Mulai: buka dashboard, boleh dengan ?q=kata"]) --> B{"Sudah login?"}
+    B -- tidak --> B1["Alihkan ke /login"]
+    B -- ya --> C["Bersihkan kata kunci: hanya teks, maksimal 100 karakter"]
+    C --> D["Ambil materi milik pengguna, dicocokkan ke judul atau mata kuliah"]
+    D --> E["Kelompokkan per mata kuliah, beri warna tiap kelompok"]
+    E --> F{"Ada materi?"}
+    F -- ya --> G["Tampilkan kartu, progres, dan filter mata kuliah"]
+    F -- tidak --> H["Tampilkan keadaan kosong atau pesan tidak ada hasil"]
+    G --> Z(["Balas 200 HTML"])
+    H --> Z
 ```
+
+Warna kelompok: memakai warna yang tersimpan pada materi mata kuliah itu. Jika belum ada, dipilih otomatis dari nama
+mata kuliah (satu dari 6 warna cerah, warna arang tidak pernah dipilih otomatis). Semua materi bernama mata kuliah yang
+sama selalu satu warna.
 
 ---
 
-## B2c. Activity diagram – menentukan warna kartu mata kuliah
+## B2c. Activity diagram – login dan penjagaan akses
 
-Warna melekat pada **mata kuliah**: semua materi dengan nama yang sama memakai warna yang sama.
-
-```mermaid
-flowchart TD
-    A(["Mulai: menampilkan satu kelompok mata kuliah"]) --> B{"Ada materi di kelompok ini dengan warna tersimpan yang valid?"}
-    B -- ya --> C["Pakai warna tersimpan itu"]
-    B -- tidak --> D["warnaOtomatis: hash djb2 dari nama dalam huruf kecil"]
-    D --> E["Ambil satu dari 6 warna cerah. Warna arang tidak pernah dipilih otomatis"]
-    C --> Z(["Kartu diberi kelas warna-nama"])
-    E --> Z
-
-    S(["Mulai: pengguna menyimpan materi"]) --> T{"Warna dipilih sendiri di form?"}
-    T -- ya --> U["Server menyamakan warna semua materi pada mata kuliah itu dalam satu transaksi"]
-    T -- tidak --> V["Server mengikuti warna mata kuliah yang sudah ada, jika ada"]
-    U --> W{"Pilihan Otomatis?"}
-    W -- ya --> W1["Warna semua materi mata kuliah itu dikosongkan, kembali otomatis"]
-    W -- tidak --> W2["Warna yang dipilih disimpan untuk semua materinya"]
-```
-
----
-
-## B2d-1. Activity diagram – login
-
-Berlaku untuk mahasiswa dan admin. Pesan kesalahan sengaja sama untuk email yang tidak terdaftar dan password yang salah.
+Berlaku untuk mahasiswa dan admin. Pesan salah sengaja sama untuk email tak terdaftar dan password salah.
 
 ```mermaid
 flowchart TD
-    A(["Mulai: POST /login (email, password, _csrf)"]) --> B{"Token CSRF cocok dengan token sesi?"}
-    B -- tidak --> B1["Balas 403"]
-    B -- ya --> C["cekLogin: email dan password harus string, dipotong ke batas panjang"]
-    C --> D{"Valid?"}
-    D -- tidak --> D1["Balas 400 dengan pesan field"]
-    D -- ya --> E{"loginLimiter: sudah 5 kali gagal dalam 15 menit untuk IP dan email ini?"}
-    E -- ya --> E1["Balas 429: Terlalu banyak percobaan"]
-    E -- tidak --> F["authenticate: cari pengguna berdasarkan email, verifikasi hash scrypt"]
-    F --> G{"Password cocok?"}
-    G -- tidak --> G1["Catat kegagalan, balas 401: Email atau password salah"]
-    G -- ya --> H{"Akun aktif?"}
-    H -- tidak --> H1["Balas 403: Akun dinonaktifkan"]
-    H -- ya --> I["Hapus hitungan gagal, ganti id sesi (cegah session fixation), simpan userId di sesi"]
-    I --> J{"Peran?"}
-    J -- admin --> K(["Alihkan ke /admin"])
-    J -- mahasiswa --> L(["Alihkan ke /"])
+    A(["Mulai: kirim email dan password"]) --> B{"Token CSRF dan isian valid?"}
+    B -- tidak --> B1["Tolak: 403 atau 400"]
+    B -- ya --> C{"Sudah 5 kali gagal dalam 15 menit?"}
+    C -- ya --> C1["Balas 429: terlalu banyak percobaan"]
+    C -- tidak --> D{"Email dan password cocok?"}
+    D -- tidak --> D1["Catat kegagalan, balas 401"]
+    D -- ya --> E{"Akun aktif?"}
+    E -- tidak --> E1["Balas 403: akun dinonaktifkan"]
+    E -- ya --> F["Buat sesi baru"]
+    F --> G{"Peran?"}
+    G -- admin --> H(["Ke /admin"])
+    G -- mahasiswa --> I(["Ke dashboard"])
 ```
 
----
-
-## B2d-2. Activity diagram – penjagaan akses pada setiap permintaan
-
-Dijalankan setiap ada permintaan setelah login. Karena `loadUser` membaca database di setiap permintaan, akun yang
-dinonaktifkan atau diturunkan perannya langsung kehilangan akses tanpa menunggu sesinya habis.
-
-```mermaid
-flowchart TD
-    S(["Setiap permintaan berikutnya"]) --> T["loadUser membaca ulang pengguna dari database"]
-    T --> U{"Pengguna masih ada dan aktif?"}
-    U -- tidak --> V["Anggap belum login: sesi dibersihkan"]
-    U -- ya --> W{"Rute di bawah /admin?"}
-    W -- tidak --> X(["Lanjut ke rute biasa"])
-    W -- ya --> Y{"Peran admin?"}
-    Y -- ya --> Z(["Lanjut ke halaman admin"])
-    Y -- tidak --> Y1["Balas 403: Akses ditolak"]
-```
+Setelah login, setiap permintaan membaca ulang pengguna dari database. Akun yang dinonaktifkan atau diturunkan
+perannya langsung kehilangan akses, dan rute `/admin` menjawab 403 untuk selain admin.
 
 ---
 
@@ -334,7 +240,7 @@ else Sesi dan token valid
                 G-->>AI: ringkasan, penanda penolakan, atau error
                 AI-->>C: ringkasan Markdown atau AiError
             end
-            alt AiError (kode dan status ada di B2a-2)
+            alt AiError (kode dan status ada di B2a)
                 C->>C: hapus file yang baru diunggah
                 C-->>B: 422, 429, 502, 503, atau 504 (JSON message dan code)
                 B-->>U: Pesan tampil di form, materi tidak tersimpan
