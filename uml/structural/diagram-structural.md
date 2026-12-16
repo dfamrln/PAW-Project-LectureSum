@@ -19,7 +19,7 @@ model `openai/gpt-oss-20b` lewat Groq.
 ## 1.1 Class diagram
 
 Satu diagram untuk seluruh aplikasi. Kodenya berbentuk modul (CommonJS), bukan kelas JavaScript, jadi tiap modul
-digambar sebagai kelas dengan stereotipe seperti `<<controller>>` dan `<<service>>`. Setiap garis diberi **kata kerja**
+digambar sebagai kelas dengan stereotipe seperti `<<controller>>` dan `<<service>>`. Isi kotak adalah fungsi (method) dan field yang benar-benar diekspor modul itu. Untuk router, isinya daftar rute yang dilayani. Setiap garis diberi **kata kerja**
 yang menjelaskan hubungannya, supaya bisa dibaca seperti kalimat ("ApiController meminta ringkasan ke GeminiService").
 
 ```mermaid
@@ -28,76 +28,146 @@ classDiagram
 
     class App {
         <<app.js>>
+        memasang middleware, lalu router
     }
     class MiddlewareGlobal {
         <<middleware>>
-        securityHeaders
-        logger
-        session
-        loadUser
-        csrf
-        uploadAccess
-        errorHandler
+        +securityHeaders()
+        +logger()
+        +session()
+        +loadUser()
+        +attachCsrf()
+        +csrfProtect()
+        +uploadAccess()
+        +errorHandler()
     }
     class ApiRoutes {
         <<router /api>>
+        GET /status
+        GET /csrf
+        GET /materi
+        GET /materi/:id
+        POST /materi
+        PUT /materi/:id
+        DELETE /materi/:id
     }
     class AuthRoutes {
         <<router />>
+        GET dan POST /login
+        GET dan POST /register
+        POST /logout
     }
     class AdminRoutes {
         <<router /admin>>
+        GET /
+        GET /materi
+        POST /pengguna/:id/aktif
+        POST /pengguna/:id/role
+        POST /materi/:id/hapus
+        POST /materi/:id/pemilik
     }
     class ViewRoutes {
         <<router />>
+        GET /
+        GET /form
+        GET /materi/:id
     }
     class MiddlewareRute {
         <<middleware>>
-        requireLogin
-        upload
-        validateMateri
-        validateId
+        +requireLogin()
+        +requireAdmin()
+        +upload()
+        +validateMateri()
+        +validateId()
     }
     class ApiController {
         <<controller>>
+        +getStatus()
+        +getMateri()
+        +getMateriById()
+        +createMateri()
+        +updateMateri()
+        +deleteMateri()
     }
     class AuthController {
         <<controller>>
+        +renderLogin()
+        +renderRegister()
+        +login()
+        +register()
+        +logout()
     }
     class AdminController {
         <<controller>>
+        +renderDashboard()
+        +renderMateri()
+        +setAktif()
+        +setRole()
+        +hapusMateri()
+        +setPemilik()
     }
     class ViewController {
         <<controller>>
+        +renderDashboard()
+        +renderForm()
+        +renderDetail()
     }
     class AuthService {
         <<service>>
+        +registerUser()
+        +authenticate()
+        +ensureAdmin()
     }
     class WarnaService {
         <<service>>
+        +warnaKursus()
+        +setWarnaKursus()
     }
     class GeminiService {
         <<service>>
+        +MODEL
+        +MIN_TEXT_LENGTH
         +summarizeDocument()
+        +summarizeDocumentDetailed()
     }
     class Error {
         <<bawaan JavaScript>>
+        +message
     }
     class AiError {
+        <<turunan Error>>
         +code
         +httpStatus
+        +publicMessage
     }
     class User {
         <<model>>
+        +id
+        +nama
+        +email
+        +password_hash
+        +role
+        +aktif
     }
     class Materi {
         <<model>>
+        +id
+        +user_id
+        +judul
+        +mata_kuliah
+        +pertemuan
+        +status
+        +file_dokumen
+        +ringkasan
+        +warna
     }
     class Database {
         <<Sequelize PostgreSQL>>
+        +sequelize
     }
     class Groq {
         <<layanan luar>>
+        +chat completions API
     }
 
     App ..> MiddlewareGlobal : memasang lebih dulu
@@ -148,7 +218,7 @@ Aggregation, composition, dan realization **tidak digambar** karena tidak ada di
 materi tidak ikut terhapus saat pengguna dihapus (`ON DELETE SET NULL`), jadi hubungannya bukan komposisi.
 
 **Yang diringkas supaya terbaca.**
-- `MiddlewareGlobal` mewakili tujuh middleware yang dipasang di `app.js` (daftarnya ada di dalam kotak). `MiddlewareRute` mewakili middleware yang dipasang per rute.
+- `MiddlewareGlobal` mewakili middleware yang dipasang di `app.js` (daftarnya ada di dalam kotak). `MiddlewareRute` mewakili middleware yang dipasang per rute.
 - Modul utilitas (`sanitize`, `warna`, `akses`, `helpers`, `password`, `authInput`, `loginLimiter`) dipakai oleh controller, service, dan middleware, tetapi garisnya tidak digambar karena akan menutupi diagram.
 - Modul chat (`chatRoutes`, `chatController`, `validateChatInput`) sudah ada tetapi **belum dipasang di `app.js`**, jadi tidak digambar.
 - `AuthController` juga membuat sesi lewat middleware `session`, dan semua model terhubung ke database lewat `config/appConfig`. Hubungan pertama tidak digambar, yang kedua diwakili oleh kotak `Database`.
