@@ -1,8 +1,8 @@
 # UML Struktur Folder `tests/` – LectureSum
 
 Dokumen ini menjelaskan isi folder `tests/` dan cara menjalankannya. Tes memakai **Vitest 3** dan **Supertest**.
-Seluruh tes (414 tes dalam 29 file) berjalan **tanpa PostgreSQL dan tanpa internet**: database dan layanan AI
-dipalsukan (`vi.spyOn` dan `vi.stubGlobal`).
+Seluruh tes (449 tes dalam 30 file) berjalan **tanpa PostgreSQL dan tanpa internet**: database dan layanan AI
+dipalsukan (`vi.spyOn` dan `vi.stubGlobal`). Evaluasi AI dengan Groq sungguhan **bukan** bagian dari `npm test`, tetapi dijalankan terpisah dengan `npm run eval:ai`.
 Tes yang butuh pengguna login memakai `loginAgent()` di `fixtures/auth.js`: login sungguhan lewat form, sesi, dan token CSRF, dengan database dipalsukan.
 
 | Kode | Jenis | Isi |
@@ -26,7 +26,7 @@ tests/
 │   ├── materi.js                  data contoh (semua milik user 1) dan createMockRes()
 │   ├── auth.js                    pengguna palsu, loginAgent() untuk login sungguhan, reqLogin()
 │   └── sample.pdf                 PDF kecil untuk tes unggah
-├── unit/                          256 tes, satu modul per file
+├── unit/                          281 tes, satu modul per file
 │   ├── controllers/
 │   │   ├── apiController.test.js        25
 │   │   ├── viewController.test.js       10
@@ -45,7 +45,7 @@ tests/
 │   ├── services/
 │   │   ├── auth.service.test.js         13
 │   │   ├── warna.service.test.js         9
-│   │   └── gemini.service.test.js        2
+│   │   └── gemini.service.test.js       27   (panggilan normal, guardrail, penanda penolakan, kode error, tanpa kebocoran kunci)
 │   └── utils/
 │       ├── sanitize.test.js             30
 │       ├── authInput.test.js            17
@@ -54,11 +54,12 @@ tests/
 │       ├── loginLimiter.test.js          5
 │       ├── akses.test.js                 5
 │       └── helpers.test.js               5
-└── integration/                   158 tes, request nyata ke app lewat Supertest
+└── integration/                   168 tes, request nyata ke app lewat Supertest
     ├── auth.test.js                     40   (akses tanpa login, register, login, limiter, sesi, logout, CSRF)
     ├── admin.test.js                    37   (hak akses, pengguna, materi, aturan keselamatan)
     ├── security.test.js                 34
     ├── api-materi.test.js               22
+    ├── ai-errors.test.js                10   (kegagalan AI: kode, status, file dihapus, materi tidak tersimpan)
     ├── ownership.test.js                15   (materi, ubah, hapus, dan file unggahan hanya milik sendiri)
     ├── view.test.js                      6
     └── chat.test.js                      4
@@ -76,8 +77,8 @@ flowchart LR
         direction TB
         SETUP["setup/test-setup.js"]
         FIX["fixtures/ (materi.js, auth.js, sample.pdf)"]
-        UNIT["unit/ (256 tes)"]
-        INTEG["integration/ (158 tes)"]
+        UNIT["unit/ (281 tes)"]
+        INTEG["integration/ (168 tes)"]
     end
 
     subgraph APPSRC["Kode aplikasi"]
@@ -120,7 +121,7 @@ flowchart LR
 
 ## T2. Sequence diagram – satu tes integrasi (`POST /api/materi` dengan PDF)
 
-Contoh alur tes di `tests/integration/api-materi.test.js`. Tidak ada koneksi database atau internet yang sebenarnya.
+Contoh alur tes di `tests/integration/api-materi.test.js`. Tes lebih dulu masuk sebagai mahasiswa lewat `loginAgent()`, karena `/api/materi` memerlukan login. Tidak ada koneksi database atau internet yang sebenarnya.
 
 ```mermaid
 sequenceDiagram
@@ -130,17 +131,19 @@ sequenceDiagram
     participant T as Berkas tes
     participant ST as Supertest
     participant A as app (tanpa listen)
-    participant MW as upload dan validateMateri
+    participant MW as sesi, CSRF, upload, validateMateri
     participant C as apiController
     participant MK as Spy: summarizeDocument dan Materi.create
 
     V->>S: muat setup (env palsu, bungkam log)
-    S->>MK: spy warnaService dan sequelize.transaction
+    S->>MK: spy warnaService, sequelize.transaction, dan User.findByPk
     V->>T: jalankan test
+    T->>ST: loginAgent("mahasiswa"): GET /login, POST /login dengan token CSRF
+    ST-->>T: agen yang membawa cookie sesi
     T->>MK: mockResolvedValue untuk ringkasan dan create
-    T->>ST: post("/api/materi").field(...).attach("dokumen", sample.pdf)
-    ST->>A: kirim request
-    A->>MW: multer menyimpan file, validasi isi dan field
+    T->>ST: agen.post("/api/materi").field(...).attach("dokumen", sample.pdf)
+    ST->>A: kirim request dengan cookie sesi dan header X-CSRF-Token
+    A->>MW: cek sesi dan token CSRF, multer menyimpan file, validasi isi dan field
     MW->>C: req.body bersih
     C->>MK: summarizeDocument(teks PDF)
     MK-->>C: ringkasan palsu
@@ -209,7 +212,7 @@ mindmap
       services
         auth.service: daftar, autentikasi, admin pertama
         warna.service: kueri warna mata kuliah per pengguna
-        gemini.service: Groq dengan fetch palsu
+        gemini.service: Groq dengan fetch palsu, guardrail, kode AiError, kunci kosong
       utils
         sanitize: HTML, LIKE, ID, pencarian
         password: hash scrypt dan verifikasi
@@ -220,6 +223,7 @@ mindmap
         helpers
     integration
       api-materi: status, daftar, detail, tambah, ubah, hapus, warna
+      ai-errors: kunci kosong, kuota, timeout, ditolak guardrail, tanpa ringkasan palsu
       auth: tanpa login, register, login, limiter, sesi, logout, CSRF
       admin: hak akses, kelola pengguna, moderasi materi, admin terakhir
       ownership: materi hanya milik sendiri, file unggahan
@@ -233,7 +237,7 @@ mindmap
 ## T5. Activity diagram – menyiapkan lingkungan
 
 Untuk **menjalankan tes**, cukup `npm install`. PostgreSQL dan kunci Groq hanya diperlukan untuk **menjalankan aplikasi**
-atau demo `tugas/demo/sqli-demo.js`. Server menolak menyala jika `SESSION_SECRET` kosong atau kurang dari 16 karakter.
+demo `tugas/demo/sqli-demo.js`, atau evaluasi AI (`npm run eval:ai`). Server menolak menyala jika `SESSION_SECRET` kosong atau kurang dari 16 karakter.
 
 ```mermaid
 flowchart TD
@@ -242,6 +246,10 @@ flowchart TD
 
     C -- "Menjalankan tes" --> T["npm test"]
     T --> TZ(["Selesai: tidak perlu database, .env, atau internet"])
+
+    C -- "Mengevaluasi AI" --> EV["Isi GROQ_API_KEY di .env, pastikan internet menyala"]
+    EV --> EV2["npm run eval:ai"]
+    EV2 --> EV3(["Hasil ditulis ke tugas/eval/hasil-ai-eval.json dan .md"])
 
     C -- "Menjalankan aplikasi" --> D["Salin .env.example menjadi .env"]
     D --> E["Isi DB_NAME, DB_USER, DB_PASS, DB_HOST, PORT, GROQ_API_KEY, SESSION_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD"]

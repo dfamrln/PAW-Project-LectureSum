@@ -7,14 +7,18 @@ Semua diagram mengikuti kode di folder proyek (`app.js`, `routes/`, `middlewares
 `services/`, `utils/`, `models/`, `views/`, `scripts/`). Diagram **B5** menggambarkan tes keamanan di `tests/integration/security.test.js`.
 Sejak ada akun, semua halaman dan `/api/materi` memerlukan login. Ada dua peran: **mahasiswa** (mengelola materinya sendiri)
 dan **admin** (mengelola pengguna dan memoderasi materi lewat `/admin`).
+Sejak Week 13, kegagalan layanan AI dan penolakan dokumen oleh guardrail punya pesan dan status HTTP sendiri
+(dijelaskan di B2a-2, B3, dan B6), tidak lagi satu pesan umum.
 
 | Kode | Jenis | Isi |
 |------|-------|-----|
 | B1 | Use case | Aktor dan fungsi sistem |
-| B2a | Activity | Tambah materi (`POST /api/materi`) |
+| B2a-1 | Activity | Tambah materi, bagian 1: gerbang keamanan sampai validasi |
+| B2a-2 | Activity | Tambah materi, bagian 2: ringkasan AI, kegagalan, dan penyimpanan |
 | B2b | Activity | Dashboard dan pencarian (`GET /`) |
 | B2c | Activity | Menentukan warna kartu mata kuliah |
-| B2d | Activity | Login dan penjagaan akses (sesi, CSRF, peran) |
+| B2d-1 | Activity | Login (`POST /login`) |
+| B2d-2 | Activity | Penjagaan akses pada setiap permintaan (sesi dan peran) |
 | B3 | Sequence | Tambah materi dari browser sampai database |
 | B4 | Sequence | Membuka dashboard dengan kata kunci pencarian |
 | B5 | Sequence | Tes keamanan SQL injection dengan Vitest dan Supertest |
@@ -53,6 +57,8 @@ flowchart LR
         UCv(["Validasi dan sanitasi input di server"])
         UCu(["Unggah dokumen PDF atau TXT"])
         UCr(["Buat ringkasan dengan AI"])
+        UCg(["Tolak dokumen yang tidak layak diringkas"])
+        UCe(["Tampilkan pesan kegagalan AI yang jelas"])
         UCa1(["Kelola pengguna: aktifkan, nonaktifkan, ubah peran"])
         UCa2(["Lihat semua materi dan hapus materi bermasalah"])
         UCa3(["Tetapkan pemilik materi lama"])
@@ -86,47 +92,74 @@ flowchart LR
     UC10 -. extend .-> UC4
     UC10 -. extend .-> UC5
     UCr -. extend .-> UCu
+    UCg -. extend .-> UCr
+    UCe -. extend .-> UCr
     UCa3 -. extend .-> UCa2
 ```
 
 Catatan:
 - Ringkasan AI hanya dibuat untuk **PDF**. Dokumen TXT tetap tersimpan, tetapi kartunya menampilkan "Ringkasan belum ada".
+- Dokumen yang bukan materi kuliah, terlalu samar, atau PDF hasil scan tanpa teks **tidak diringkas dan materinya tidak disimpan**. Pengguna melihat alasannya di form.
 - Mahasiswa hanya melihat dan mengubah materinya sendiri. Admin tidak memakai dashboard mahasiswa, tetapi punya halaman `/admin`.
 - Akun admin pertama dibuat lewat `npm run seed:admin`, tidak lewat form pendaftaran. Form pendaftaran selalu membuat mahasiswa.
 - Semua fungsi materi dan admin memerlukan login. Relasi include ke "Masuk dan keluar" hanya digambar untuk dua contoh agar diagram tetap terbaca.
 
 ---
 
-## B2a. Activity diagram – tambah materi (`POST /api/materi`)
+## B2a-1. Activity diagram – tambah materi, bagian 1: gerbang keamanan
 
-Urutan mengikuti `app.js` dan `routes/apiRoutes.js`: sesi dan CSRF → login → upload → validasi → controller. Validasi gagal menghapus file yang sudah terunggah.
+Urutan mengikuti `app.js` dan `routes/apiRoutes.js`: sesi dan CSRF, login, upload, validasi, lalu controller.
+Validasi yang gagal menghapus file yang sudah terunggah. Kelanjutannya ada di B2a-2.
 
 ```mermaid
 flowchart TD
-    A(["Mulai: POST /api/materi (multipart/form-data)"]) --> B["securityHeaders: nonce CSP dan header keamanan"]
-    B --> C["express.json dan urlencoded: batas 100 KB"]
-    C --> C1["sessionMiddleware dan loadUser: baca pengguna dari database"]
+    A(["Mulai: POST /api/materi (multipart/form-data)"]) --> B["securityHeaders, express.json dan urlencoded (batas 100 KB)"]
+    B --> C1["session dan loadUser: baca pengguna dari database"]
     C1 --> C2{"Token CSRF di header X-CSRF-Token cocok dengan token sesi?"}
     C2 -- tidak --> C3["Balas 403: Token keamanan tidak valid"]
     C2 -- ya --> C4{"requireLogin: sudah login dan akun aktif?"}
     C4 -- tidak --> C5["Balas 401: Silakan login terlebih dahulu"]
-    C4 -- ya --> D{"upload.single: mimetype dan ekstensi cocok PDF atau TXT, ukuran 10 MB atau kurang?"}
+    C4 -- ya --> D{"upload.single: PDF atau TXT, ukuran 10 MB atau kurang?"}
     D -- tidak --> E["errorHandler membalas 400 dengan pesan upload"]
     D -- ya --> F["validateMateri: sanitasi teks, cek judul, mata kuliah, pertemuan 1 sampai 100, status, warna"]
     F --> G{"Semua valid dan, untuk PDF, isi file diawali tanda PDF?"}
     G -- tidak --> H["Hapus file yang sudah terunggah, balas 400 beserta daftar errors"]
-    G -- ya --> I["createMateri: pickMateriFields hanya mengambil field whitelist, user_id diisi dari sesi login"]
-    I --> J{"Ada file dokumen?"}
+    G -- ya --> Z(["Lanjut ke createMateri (B2a-2)"])
+```
+
+---
+
+## B2a-2. Activity diagram – tambah materi, bagian 2: ringkasan AI dan penyimpanan
+
+`createMateri` hanya mengambil field yang diizinkan (whitelist) dan mengisi `user_id` dari sesi login.
+Setiap kegagalan AI memakai satu `AiError` dengan kode, pesan, dan status HTTP sendiri. Aturan yang sama berlaku
+saat mengganti dokumen lewat `PUT /api/materi/:id`.
+
+```mermaid
+flowchart TD
+    A(["Mulai: createMateri menerima data yang sudah valid"]) --> J{"Ada file dokumen?"}
     J -- tidak --> N
-    J -- ya --> K["Simpan jalur file dan nama file asli"]
-    K --> L{"Jenis file?"}
+    J -- ya --> L{"Jenis file?"}
     L -- TXT --> N
     L -- PDF --> L1["pdf-parse mengambil teks, dipotong 20.000 karakter"]
-    L1 --> L2["geminiService.summarizeDocument memanggil Groq"]
-    L2 --> L3{"AI berhasil?"}
-    L3 -- gagal --> X["Balas 500: Terjadi kesalahan pada server"]
-    L3 -- berhasil --> L4["Hasil disimpan sebagai ringkasan"]
-    L4 --> N
+    L1 --> L2{"Teks (setelah spasi dirapikan) 50 karakter atau lebih?"}
+    L2 -- "tidak: AI_TEXT_TOO_SHORT, 422" --> GAGAL
+    L2 -- ya --> L3{"GROQ_API_KEY terisi?"}
+    L3 -- "tidak: AI_NOT_CONFIGURED, 503" --> GAGAL
+    L3 -- ya --> L4["Kirim ke Groq: prompt guardrail, teks dibungkus tag dokumen, suhu 0,2, timeout 60 detik, tanpa percobaan ulang"]
+    L4 --> L5{"Hasil panggilan?"}
+    L5 -- "401 atau 403" --> GAGAL
+    L5 -- "429" --> GAGAL
+    L5 -- "lewat 60 detik" --> GAGAL
+    L5 -- "error lain" --> GAGAL
+    L5 -- "kosong" --> GAGAL
+    L5 -- "ditolak guardrail" --> GAGAL
+    L5 -- ringkasan --> L6["Ringkasan disimpan di field ringkasan"]
+    L6 --> N
+
+    GAGAL["Gagal: hapus file yang baru diunggah, materi tidak disimpan, balas JSON success false dengan message dan code. Detail penyedia hanya masuk log server"]
+    GAGAL --> X(["Selesai dengan error"])
+
     N{"Field warna dikirim?"}
     N -- ya --> N1["Transaksi: Materi.create, lalu setWarnaKursus menyamakan warna semua materi milik pengguna pada mata kuliah itu"]
     N -- tidak --> N2["warnaKursus: ikut warna mata kuliah milik pengguna itu yang sudah ada, lalu Materi.create"]
@@ -134,8 +167,22 @@ flowchart TD
     N2 --> Z
 ```
 
-Kesalahan database di langkah mana pun ditangkap `try/catch` controller dan dibalas 500 dengan pesan umum.
-Detail kesalahan hanya masuk log server.
+Kode dan status untuk tiap cabang kegagalan:
+
+| Cabang | Kode | Status |
+|---|---|---|
+| Teks kurang dari 50 karakter (misalnya PDF hasil scan) | `AI_TEXT_TOO_SHORT` | 422 |
+| Kunci API kosong | `AI_NOT_CONFIGURED` | 503 |
+| Groq membalas 401 atau 403 | `AI_AUTH` | 503 |
+| Groq membalas 429 (kuota atau batas laju) | `AI_QUOTA` | 429 |
+| Tidak menjawab dalam 60 detik | `AI_TIMEOUT` | 504 |
+| Error lain atau jaringan putus | `AI_UNAVAILABLE` | 502 |
+| Jawaban kosong | `AI_EMPTY_RESPONSE` | 502 |
+| Guardrail: bukan materi kuliah | `AI_REJECTED_NOT_MATERIAL` | 422 |
+| Guardrail: isi terlalu samar | `AI_REJECTED_UNCLEAR` | 422 |
+
+Kesalahan lain (misalnya database) ditangkap `try/catch` controller, file unggahan juga dihapus, dan dibalas 500
+dengan pesan umum "Terjadi kesalahan pada server." Detail kesalahan hanya masuk log server.
 
 ---
 
@@ -190,7 +237,7 @@ flowchart TD
 
 ---
 
-## B2d. Activity diagram – login dan penjagaan akses
+## B2d-1. Activity diagram – login
 
 Berlaku untuk mahasiswa dan admin. Pesan kesalahan sengaja sama untuk email yang tidak terdaftar dan password yang salah.
 
@@ -212,7 +259,17 @@ flowchart TD
     I --> J{"Peran?"}
     J -- admin --> K(["Alihkan ke /admin"])
     J -- mahasiswa --> L(["Alihkan ke /"])
+```
 
+---
+
+## B2d-2. Activity diagram – penjagaan akses pada setiap permintaan
+
+Dijalankan setiap ada permintaan setelah login. Karena `loadUser` membaca database di setiap permintaan, akun yang
+dinonaktifkan atau diturunkan perannya langsung kehilangan akses tanpa menunggu sesinya habis.
+
+```mermaid
+flowchart TD
     S(["Setiap permintaan berikutnya"]) --> T["loadUser membaca ulang pengguna dari database"]
     T --> U{"Pengguna masih ada dan aktif?"}
     U -- tidak --> V["Anggap belum login: sesi dibersihkan"]
@@ -222,9 +279,6 @@ flowchart TD
     Y -- ya --> Z(["Lanjut ke halaman admin"])
     Y -- tidak --> Y1["Balas 403: Akses ditolak"]
 ```
-
-Karena `loadUser` membaca database di setiap permintaan, akun yang dinonaktifkan atau diturunkan perannya
-langsung kehilangan akses tanpa menunggu sesinya habis.
 
 ---
 
@@ -244,7 +298,8 @@ sequenceDiagram
     participant V as validateMateri
     participant C as apiController
     participant P as pdf-parse
-    participant AI as gemini.service (Groq)
+    participant AI as gemini.service
+    participant G as Groq API
     participant W as warna.service
     participant M as Model Materi (Sequelize)
     participant DB as PostgreSQL
@@ -255,7 +310,7 @@ sequenceDiagram
     alt Token salah atau belum login
         SS-->>B: 403 atau 401
         B-->>U: Pesan gagal atau diarahkan ke login
-    else Sesi dan token valid
+else Sesi dan token valid
     SS->>R: req.user terisi
     R->>UP: upload.single("dokumen")
     alt File bukan PDF/TXT atau lebih dari 10 MB
@@ -272,24 +327,36 @@ sequenceDiagram
             C->>P: ekstrak teks PDF
             P-->>C: teks (maksimal 20.000 karakter dipakai)
             C->>AI: summarizeDocument(teks)
-            AI-->>C: ringkasan Markdown
-            alt Warna dipilih
-                C->>M: transaction: create(data)
-                M->>DB: INSERT materi
-                C->>W: setWarnaKursus(mata kuliah, warna, id pengguna, transaksi)
-                W->>DB: UPDATE warna WHERE lower(mata_kuliah) = nama AND user_id = pengguna
-            else Warna tidak dipilih
-                C->>W: warnaKursus(mata kuliah, id pengguna)
-                W->>DB: SELECT warna terbaru mata kuliah itu milik pengguna
-                W-->>C: warna atau null
-                C->>M: create(data)
-                M->>DB: INSERT materi
+            alt Teks kurang dari 50 karakter atau kunci API kosong
+                AI-->>C: AiError (Groq tidak dipanggil)
+            else Groq dipanggil
+                AI->>G: teks dibungkus tag dokumen, dengan prompt guardrail
+                G-->>AI: ringkasan, penanda penolakan, atau error
+                AI-->>C: ringkasan Markdown atau AiError
             end
-            C-->>B: 201 Materi ditambahkan (user_id = pengguna login)
-            B-->>U: Pindah ke dashboard
+            alt AiError (kode dan status ada di B2a-2)
+                C->>C: hapus file yang baru diunggah
+                C-->>B: 422, 429, 502, 503, atau 504 (JSON message dan code)
+                B-->>U: Pesan tampil di form, materi tidak tersimpan
+            else Ringkasan berhasil
+                alt Warna dipilih
+                    C->>M: transaction: create(data)
+                    M->>DB: INSERT materi
+                    C->>W: setWarnaKursus(mata kuliah, warna, id pengguna, transaksi)
+                    W->>DB: UPDATE warna WHERE lower(mata_kuliah) = nama AND user_id = pengguna
+                else Warna tidak dipilih
+                    C->>W: warnaKursus(mata kuliah, id pengguna)
+                    W->>DB: SELECT warna terbaru mata kuliah itu milik pengguna
+                    W-->>C: warna atau null
+                    C->>M: create(data)
+                    M->>DB: INSERT materi
+                end
+                C-->>B: 201 Materi ditambahkan (user_id = pengguna login)
+                B-->>U: Pindah ke dashboard
+            end
         end
     end
-    end
+end
 ```
 
 ---
@@ -341,7 +408,7 @@ sequenceDiagram
 
 ## B5. Sequence diagram – menjalankan tes keamanan SQL injection
 
-Tes memakai `supertest` pada objek `app` tanpa menyalakan server, dan memalsukan `Materi.findAll`, jadi tidak butuh PostgreSQL.
+Tes memakai `supertest` pada objek `app` tanpa menyalakan server. Karena `/api/materi` memerlukan login, tes lebih dulu masuk lewat `loginAgent()` (login sungguhan dengan sesi dan token CSRF). Database dipalsukan lewat `Materi.findAll` dan `User.findByPk`, jadi tidak butuh PostgreSQL.
 
 ```mermaid
 sequenceDiagram
@@ -357,8 +424,11 @@ sequenceDiagram
     D->>V: npm run test:integration
     V->>V: jalankan test-setup (env palsu, bungkam log)
     V->>SP: vi.spyOn(Materi, "findAll").mockResolvedValue([])
-    V->>ST: GET /api/materi?q=' OR '1'='1
-    ST->>A: request tanpa listen
+    V->>ST: loginAgent("mahasiswa"): GET /login lalu POST /login dengan token CSRF
+    ST->>A: login sungguhan (pengguna dari database palsu)
+    A-->>ST: cookie sesi, disimpan oleh agen Supertest
+    V->>ST: agen.get("/api/materi?q=' OR '1'='1")
+    ST->>A: request tanpa listen, membawa cookie sesi
     A->>MW: securityHeaders, logger, routing
     MW->>C: getMateri
     C->>SP: findAll({ where: Op.or iLike "%payload%" })
@@ -367,7 +437,7 @@ sequenceDiagram
     ST-->>V: respons
     V->>V: expect(where mengandung payload sebagai teks literal)
 
-    V->>ST: GET /api/materi/1 OR 1=1
+    V->>ST: agen.get("/api/materi/1 OR 1=1")
     ST->>A: request
     A->>MW: router.param("id") memeriksa angka
     MW-->>ST: 400 ID materi tidak valid
@@ -379,7 +449,8 @@ sequenceDiagram
 
 ## B6. State diagram – keadaan form tambah/edit materi
 
-Keadaan antarmuka `views/form.ejs` dari awal sampai materi tersimpan.
+Keadaan antarmuka `views/form.ejs` dari awal sampai materi tersimpan. Semua jawaban gagal dari server (400, 422, 429,
+500, 502, 503, 504) memakai jalur yang sama: pesan dari server ditampilkan, tombol aktif lagi, dan isi form tidak hilang.
 
 ```mermaid
 stateDiagram-v2
@@ -389,11 +460,13 @@ stateDiagram-v2
     FileDipilih --> Mengirim : klik Simpan (tombol AI Sedang Meringkas)
 
     Mengirim --> GagalValidasi : server membalas 400
+    Mengirim --> GagalAI : server membalas 422, 429, 502, 503, atau 504
     Mengirim --> GagalServer : server membalas 500 atau jaringan putus
     Mengirim --> Tersimpan : server membalas 200 atau 201
 
-    GagalValidasi --> Siap : pesan error tampil, tombol aktif lagi
-    GagalServer --> Siap : pesan error tampil, tombol aktif lagi
+    GagalValidasi --> Siap : pesan per field tampil, tombol aktif lagi
+    GagalAI --> Siap : alasan tampil (misalnya kuota habis atau bukan materi), materi tidak tersimpan
+    GagalServer --> Siap : pesan umum tampil, tombol aktif lagi
     Tersimpan --> [*] : pindah ke dashboard
 ```
 
