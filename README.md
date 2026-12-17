@@ -87,3 +87,23 @@ Fitur AI di aplikasi ini adalah ringkasan otomatis dokumen PDF (Groq, model `ope
 **Error: kuota habis** (disimulasikan dengan server Groq tiruan)
 
 ![Kuota habis](tugas/img/week13/02-kuota-habis.png)
+
+## Hasil Pengujian Week 14: Integrasi Telegram
+
+Admin diberi tahu lewat Telegram saat **materi baru tersimpan** dan saat **akun baru dibuat**, dan bisa bertanya ke bot dengan `/statistik` dan `/materi`. Laporan lengkap: [`tugas/week14-tugas.md`](tugas/week14-tugas.md).
+
+| Bagian | Keterangan |
+|---|---|
+| Notifikasi | Dikirim setelah proses berhasil, tidak ditunggu, dan kegagalan Telegram tidak mengubah hasil proses (materi tetap tersimpan) |
+| Command | `/start`, `/bantuan` (terbuka). `/statistik`, `/materi` hanya untuk chat admin (`TELEGRAM_CHAT_ID`) dan mengambil data dari database |
+| Long Polling | `npm run bot`. Hanya satu proses polling per token (Telegram 409 ditangani dengan pesan jelas) |
+| DRY | `services/telegram.service.js` (kirim pesan) dan `services/statistik.service.js` (angka statistik) dipakai bersama oleh web dan bot |
+| Konfigurasi | `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` di `.env` (lihat `.env.example`). Jika kosong, aplikasi tetap normal |
+| Pengujian otomatis | 523 tes lulus dalam 34 file (tambahan 74 tes: unit 59, integrasi 15), memakai Telegram palsu |
+
+Menjalankan:
+
+```bash
+npm start      # aplikasi web
+npm run bot    # bot Telegram, di terminal terpisah
+```
