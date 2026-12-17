@@ -4,6 +4,7 @@ const sequelize = require('../config/appConfig');
 const Materi = require('../models/materiModel');
 const warnaService = require('../services/warna.service');
 const geminiService = require('../services/gemini.service');
+const telegramService = require('../services/telegram.service');
 const { AiError } = geminiService;
 const { formatAiSummary } = require('../utils/helpers');
 const { normalizeSearch, buildSearchWhere } = require('../utils/sanitize');
@@ -133,6 +134,10 @@ const createMateri = async (req, res) => {
         res.status(201).json({
             message: "Materi ditambahkan!"
         });
+
+        // Notifikasi Telegram dikirim setelah materi berhasil disimpan. Tidak ditunggu dan tidak pernah melempar
+        // error, jadi kegagalan Telegram tidak mengubah hasil proses ini.
+        telegramService.notifMateriBaru({ materi: data, pengguna: req.user, adaRingkasan: Boolean(data.ringkasan) });
 
     } catch (error) {
         hapusFileUnggahan(req);

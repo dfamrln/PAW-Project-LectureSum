@@ -1,4 +1,5 @@
 const authService = require('../services/auth.service');
+const telegramService = require('../services/telegram.service');
 const { cekRegister, cekLogin } = require('../utils/authInput');
 const limiter = require('../utils/loginLimiter');
 const { COOKIE_NAME } = require('../middlewares/session');
@@ -66,6 +67,9 @@ const register = async (req, res) => {
     if (!hasil.ok) {
         return res.status(409).render('register', { title: 'Daftar - LectureSum', errors: ['Email ini sudah terdaftar. Silakan masuk.'], nilai });
     }
+
+    // Setelah akun berhasil dibuat, admin diberi tahu lewat Telegram (tidak ditunggu, tidak pernah melempar error).
+    telegramService.notifPenggunaBaru(hasil.user);
 
     req.session.flash = { tipe: 'sukses', teks: 'Akun dibuat. Silakan masuk.' };
     return res.redirect('/login');
