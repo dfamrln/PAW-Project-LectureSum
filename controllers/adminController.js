@@ -1,6 +1,6 @@
-const { fn, col } = require('sequelize');
 const User = require('../models/userModel');
 const Materi = require('../models/materiModel');
+const { ambilStatistik, susunRingkasan } = require('../services/statistik.service');
 
 const SERVER_ERROR = 'Terjadi kesalahan pada server.';
 
@@ -9,28 +9,6 @@ const flash = (req, tipe, teks) => { req.session.flash = { tipe, teks }; };
 
 // Berapa admin aktif yang ada. Dipakai agar admin terakhir tidak bisa hilang.
 const hitungAdminAktif = () => User.count({ where: { role: 'admin', aktif: true } });
-
-// Statistik per pengguna: jumlah materi dan jumlah ringkasan AI (kolom ringkasan yang terisi).
-const ambilStatistik = async () => {
-    const baris = await Materi.findAll({
-        attributes: ['user_id', [fn('COUNT', col('id')), 'materi'], [fn('COUNT', col('ringkasan')), 'ringkasan']],
-        group: ['user_id'],
-        raw: true
-    });
-    const perPengguna = new Map();
-    let totalMateri = 0;
-    let totalRingkasan = 0;
-    let tanpaPemilik = 0;
-    baris.forEach((b) => {
-        const materi = Number(b.materi);
-        const ringkasan = Number(b.ringkasan);
-        totalMateri += materi;
-        totalRingkasan += ringkasan;
-        if (b.user_id === null) tanpaPemilik += materi;
-        else perPengguna.set(b.user_id, { materi, ringkasan });
-    });
-    return { perPengguna, totalMateri, totalRingkasan, tanpaPemilik };
-};
 
 const renderDashboard = async (req, res) => {
     try {
@@ -46,14 +24,7 @@ const renderDashboard = async (req, res) => {
         res.render('admin/index', {
             title: 'Admin - LectureSum',
             users: daftar,
-            stats: {
-                pengguna: daftar.length,
-                admin: daftar.filter((u) => u.role === 'admin').length,
-                nonaktif: daftar.filter((u) => !u.aktif).length,
-                materi: statistik.totalMateri,
-                ringkasan: statistik.totalRingkasan,
-                tanpaPemilik: statistik.tanpaPemilik
-            }
+            stats: susunRingkasan(daftar, statistik)
         });
     } catch (error) {
         console.error('ERROR ADMIN DASHBOARD:', error);

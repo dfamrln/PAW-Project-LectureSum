@@ -11,6 +11,7 @@
     "test:integration": "vitest run tests/integration",
     "test:coverage": "vitest run --coverage",
     "seed:admin": "node scripts/seed-admin.js",
+    "bot": "node scripts/telegram-bot.js",
     "eval:ai": "node tugas/eval/ai-eval.js",
     "eval:fake": "node tugas/eval/fake-groq.js"
   },
@@ -37,4 +38,4 @@
     "supertest": "^7.1.4",
     "vitest": "^3.2.4"
   }
-}
+}
