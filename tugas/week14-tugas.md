@@ -10,7 +10,7 @@ Project: **LectureSum** (Express 5 + EJS + Sequelize/PostgreSQL + ringkasan AI d
 | NIM | 20240140078 |
 | Repository | https://github.com/dfamrln/PAW-Project-SmartLecture |
 | Tanggal pengujian | 17 Desember 2026 (pengujian otomatis dan pengujian dengan bot sungguhan) |
-| Bot | Nama tampilan "Sumai" ([BELUM DIISI: username bot dari BotFather, tanpa token]) |
+| Bot | Nama "Sumai", username `@Lecturesum_bot` |
 | Mekanisme penerimaan | Long Polling (`getUpdates`), tanpa webhook |
 | Sistem | Windows, Node.js, PostgreSQL lokal, Brave |
 
@@ -47,7 +47,9 @@ Bot dibuat lewat @BotFather dengan perintah `/newbot`, lalu token disimpan di `.
 
 **Screenshot pembuatan bot lewat BotFather:**
 
-[BELUM DIISI: screenshot percakapan dengan @BotFather yang menampilkan bot berhasil dibuat. Tutupi atau blur token bot sebelum disimpan.]
+![Pembuatan bot lewat BotFather](img/week14/01-botfather.png)
+
+Percakapan dengan @BotFather: `/newbot`, nama "Sumai", username pertama ditolak (sudah dipakai dan tidak valid), lalu `Lecturesum_bot` berhasil. Token ditutup.
 
 Langkah yang dilakukan:
 
@@ -227,9 +229,9 @@ Selain tes otomatis, alur Long Polling dicoba di komputer pengembang melawan ser
 | 4 | Daftar akun baru lewat halaman web | Admin menerima "PENDAFTARAN BARU" | Sesuai. Akun "qwerty" mendaftar dan notifikasi masuk (22.03 WIB) |
 | 5 | Kirim `/statistik` | Angka sama dengan halaman `/admin` | Sesuai. Bot: 4 pengguna (admin 2), 9 materi, 5 ringkasan AI, 0 tanpa pemilik. Halaman `/admin` menampilkan angka yang sama. Sebelum pendaftaran "qwerty" dan materi ke-9, bot menampilkan 3 pengguna dan 8 materi, jadi angkanya ikut berubah |
 | 6 | Kirim `/materi` | 5 materi terbaru | Sesuai. Lima materi terbaru tampil dengan pemilik dan penanda ringkasan AI. Materi yang baru ditambahkan langsung muncul di urutan pertama |
-| 7 | Kirim `/statistik` dari akun Telegram lain | "Perintah ini hanya untuk admin." | [BELUM DIISI] |
+| 7 | Kirim `/statistik` dari chat yang bukan `TELEGRAM_CHAT_ID` | "Perintah ini hanya untuk admin." | Sesuai. Bot membalas "Perintah ini hanya untuk admin." dan tidak menampilkan data apa pun |
 | 8 | Isi `TELEGRAM_BOT_TOKEN` dengan token salah, tambah materi | Materi tetap tersimpan, hanya ada catatan gagal di terminal server | Sesuai. `POST /api/materi` tetap 201, materi "Kenapa lampu dinamakan lampu" tersimpan dan muncul di `/materi`, terminal server hanya mencatat "Notifikasi gagal dikirim (TELEGRAM_API). Proses aplikasi tetap berjalan." Token tidak tercetak |
-| 9 | Jalankan `npm run bot` di dua terminal | Proses kedua berhenti dengan pesan "Ada proses bot lain" | [BELUM DIISI] |
+| 9 | Jalankan `npm run bot` di dua terminal | Proses kedua berhenti dengan pesan "Ada proses bot lain" | Sesuai. Proses kedua mencetak "Ada proses bot lain yang memakai token yang sama. Hentikan salah satunya." lalu keluar ke prompt |
 
 ### 8.3 Screenshot
 
@@ -237,23 +239,35 @@ Selain tes otomatis, alur Long Polling dicoba di komputer pengembang melawan ser
 
 [BELUM DIISI: screenshot halaman Tambah Materi yang berhasil disimpan]
 
-[BELUM DIISI: screenshot notifikasi "MATERI BARU" di Telegram]
+![Notifikasi materi baru](img/week14/02-start-dan-notifikasi-materi.png)
 
-[BELUM DIISI: screenshot notifikasi "PENDAFTARAN BARU" di Telegram]
+`/start` dan dua notifikasi "MATERI BARU": satu dengan PDF dan ringkasan AI, satu tanpa dokumen.
+
+![Notifikasi pendaftaran baru, statistik, materi](img/week14/03-pendaftaran-statistik-materi.png)
+
+Notifikasi "PENDAFTARAN BARU", lalu `/statistik` dan `/materi`.
 
 **Bot command dan balasannya:**
 
-[BELUM DIISI: screenshot `/start` dan balasannya]
+`/start`, `/statistik`, dan `/materi` terlihat pada dua screenshot di atas. Perbandingan dengan halaman admin:
 
-[BELUM DIISI: screenshot `/statistik` dan balasannya, berdampingan dengan halaman `/admin`]
+![Halaman admin](img/week14/04-halaman-admin.png)
 
-[BELUM DIISI: screenshot `/materi` dan balasannya]
+Angka di halaman `/admin` (4 pengguna, 9 materi, 5 ringkasan AI, 0 tanpa pemilik) sama dengan balasan `/statistik` pukul 22.10.
 
-[BELUM DIISI: screenshot `/statistik` dari akun lain yang ditolak]
+Perintah admin dari chat yang bukan admin:
+
+![Ditolak](img/week14/05-ditolak-bukan-admin.png)
+
+Dua proses polling dengan token yang sama:
+
+![Konflik dua bot](img/week14/06-konflik-dua-bot.png)
 
 **Telegram gagal tetapi aplikasi tetap berjalan:**
 
-[BELUM DIISI: screenshot terminal server yang menampilkan catatan "Notifikasi gagal dikirim" dan halaman web yang tetap berhasil]
+![Server mencatat notifikasi gagal](img/week14/07-server-notifikasi-gagal.png)
+
+`POST /api/materi` tetap 201, lalu server hanya mencatat "Notifikasi gagal dikirim (TELEGRAM_API). Proses aplikasi tetap berjalan."
 
 ## 9. Analisis dan Kendala
 
@@ -263,4 +277,4 @@ Selain tes otomatis, alur Long Polling dicoba di komputer pengembang melawan ser
 - **Hak akses.** Pembatasan admin memakai Chat ID di `TELEGRAM_CHAT_ID`. Ini cukup untuk satu admin, tetapi belum mendukung beberapa admin atau pengaitan ke akun admin di database.
 - **Token salah dijawab 404, bukan 401.** Saat pengujian dengan token asal-asalan, Telegram menjawab 404 dan log mencatat `TELEGRAM_API` (kode umum). Untuk token yang salah format atau tidak dikenal, Telegram memakai 404, sedangkan token yang dicabut memakai 401. Keduanya sekarang dipetakan ke `TELEGRAM_AUTH`, sehingga bot yang dijalankan dengan token salah berhenti dengan pesan "Token ditolak Telegram" dan tidak mengulang polling terus-menerus. Perbaikan ini ditambahkan setelah pengujian dan sudah punya tes.
 - **Tidak ada penyuntikan markup.** Teks dikirim tanpa `parse_mode`, jadi judul materi dari pengguna tidak dapat memformat atau merusak pesan.
-- [BELUM DIISI: kendala yang ditemui saat pengujian dengan bot sungguhan, jika ada]
+- **Username bot.** Saat membuat bot, `Sumai_bot` ditolak karena sudah dipakai, dan `Sumaix-bot` ditolak karena username Telegram hanya boleh huruf, angka, dan garis bawah (tanda hubung tidak boleh). Username diganti menjadi `Lecturesum_bot`.
