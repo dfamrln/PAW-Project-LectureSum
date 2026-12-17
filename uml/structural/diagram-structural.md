@@ -19,8 +19,18 @@ model `openai/gpt-oss-20b` lewat Groq.
 ## 1.1 Class diagram
 
 Satu diagram untuk seluruh aplikasi. Kodenya berbentuk modul (CommonJS), bukan kelas JavaScript, jadi tiap modul
-digambar sebagai kelas dengan stereotipe seperti `<<controller>>` dan `<<service>>`. Isi kotak adalah fungsi (method) dan field yang benar-benar diekspor modul itu. Untuk router, isinya daftar rute yang dilayani. Setiap garis diberi **kata kerja**
-yang menjelaskan hubungannya, supaya bisa dibaca seperti kalimat ("ApiController meminta ringkasan ke GeminiService").
+digambar sebagai kelas dengan stereotipe seperti `<<controller>>` dan `<<service>>`. Isi kotak mengikuti notasi UML:
+
+- **Atribut**: `visibilitas nama: Tipe`, misalnya `+nama: String`.
+- **Method**: `visibilitas nama(parameter: Tipe) TipeKembalian`, misalnya `+authenticate(email: String, password: String) HasilLogin`.
+- Visibilitas `+` berarti diekspor (publik). Semua method service dan controller bersifat `async`, jadi
+  nilai kembaliannya sebenarnya `Promise` dari tipe yang tertulis.
+- `Handler` berarti fungsi middleware Express `(req, res, next)`. Semua method controller bertanda `(req, res)`.
+- Kotak tanpa isi (`App`, `Groq`, `TelegramAPI`) tidak punya field atau method yang dipakai kode lain.
+- Daftar rute router **tidak** digambar di dalam kotak, karena rute bukan atribut maupun method. Daftarnya ada di tabel di bawah diagram.
+
+Setiap garis diberi **kata kerja** supaya dibaca seperti kalimat ("ApiController meminta ringkasan ke GeminiService").
+Garis asosiasi memakai nama peran dan multiplisitas.
 
 ```mermaid
 classDiagram
@@ -28,146 +38,158 @@ classDiagram
 
     class App {
         <<app.js>>
-        memasang middleware, lalu router
     }
     class MiddlewareGlobal {
         <<middleware>>
-        +securityHeaders()
-        +logger()
-        +session()
-        +loadUser()
-        +attachCsrf()
-        +csrfProtect()
-        +uploadAccess()
-        +errorHandler()
+        +securityHeaders() Handler
+        +logger() Handler
+        +session() Handler
+        +loadUser() Handler
+        +attachCsrf() Handler
+        +csrfProtect() Handler
+        +uploadAccess() Handler
+        +errorHandler(err: Error, req, res, next) void
     }
     class ApiRoutes {
         <<router /api>>
-        GET /status
-        GET /csrf
-        GET /materi
-        GET /materi/:id
-        POST /materi
-        PUT /materi/:id
-        DELETE /materi/:id
     }
     class AuthRoutes {
         <<router />>
-        GET dan POST /login
-        GET dan POST /register
-        POST /logout
     }
     class AdminRoutes {
         <<router /admin>>
-        GET /
-        GET /materi
-        POST /pengguna/:id/aktif
-        POST /pengguna/:id/role
-        POST /materi/:id/hapus
-        POST /materi/:id/pemilik
     }
     class ViewRoutes {
         <<router />>
-        GET /
-        GET /form
-        GET /materi/:id
     }
     class MiddlewareRute {
         <<middleware>>
-        +requireLogin()
-        +requireAdmin()
-        +upload()
-        +validateMateri()
-        +validateId()
+        +requireLogin() Handler
+        +requireAdmin() Handler
+        +upload() Handler
+        +validateMateri() Handler
+        +validateId() Handler
     }
     class ApiController {
         <<controller>>
-        +getStatus()
-        +getMateri()
-        +getMateriById()
-        +createMateri()
-        +updateMateri()
-        +deleteMateri()
+        +getStatus(req, res) void
+        +getMateri(req, res) void
+        +getMateriById(req, res) void
+        +createMateri(req, res) void
+        +updateMateri(req, res) void
+        +deleteMateri(req, res) void
     }
     class AuthController {
         <<controller>>
-        +renderLogin()
-        +renderRegister()
-        +login()
-        +register()
-        +logout()
+        +renderLogin(req, res) void
+        +renderRegister(req, res) void
+        +login(req, res) void
+        +register(req, res) void
+        +logout(req, res) void
     }
     class AdminController {
         <<controller>>
-        +renderDashboard()
-        +renderMateri()
-        +setAktif()
-        +setRole()
-        +hapusMateri()
-        +setPemilik()
+        +renderDashboard(req, res) void
+        +renderMateri(req, res) void
+        +setAktif(req, res) void
+        +setRole(req, res) void
+        +hapusMateri(req, res) void
+        +setPemilik(req, res) void
     }
     class ViewController {
         <<controller>>
-        +renderDashboard()
-        +renderForm()
-        +renderDetail()
+        +renderDashboard(req, res) void
+        +renderForm(req, res) void
+        +renderDetail(req, res) void
     }
     class AuthService {
         <<service>>
-        +registerUser()
-        +authenticate()
-        +ensureAdmin()
+        +registerUser(data: DataAkun) HasilAkun
+        +authenticate(email: String, password: String) HasilAkun
+        +ensureAdmin(data: DataAkun) HasilAdmin
     }
     class WarnaService {
         <<service>>
-        +warnaKursus()
-        +setWarnaKursus()
+        +warnaKursus(nama: String, userId: Integer) String
+        +setWarnaKursus(nama: String, warna: String, userId: Integer, transaction: Transaction) void
     }
     class GeminiService {
         <<service>>
-        +MODEL
-        +MIN_TEXT_LENGTH
-        +summarizeDocument()
-        +summarizeDocumentDetailed()
+        +MODEL: String
+        +MIN_TEXT_LENGTH: Integer
+        +summarizeDocument(text: String) String
+        +summarizeDocumentDetailed(text: String) HasilRingkasan
+    }
+    class StatistikService {
+        <<service>>
+        +ambilStatistik() Statistik
+        +susunRingkasan(users: User[], statistik: Statistik) Ringkasan
+        +ambilRingkasan() Ringkasan
+        +materiTerbaru(batas: Integer) Materi[]
+    }
+    class TelegramService {
+        <<service>>
+        +BATAS_PESAN: Integer
+        +terkonfigurasi() Boolean
+        +panggilApi(metode: String, payload: Object) Object
+        +kirimPesan(chatId: String, teks: String) Object
+        +kirimKeAdmin(teks: String) HasilKirim
+        +notifMateriBaru(data: Object) HasilKirim
+        +notifPenggunaBaru(pengguna: User) HasilKirim
+    }
+    class TelegramBot {
+        <<service, proses terpisah>>
+        +BANTUAN: String
+        +diizinkan(chatId: String) Boolean
+        +susunBalasan(update: Object) Balasan
+        +prosesUpdate(update: Object) Balasan
+        +mulaiPolling(opsi: Object) KendaliPolling
     }
     class Error {
         <<bawaan JavaScript>>
-        +message
+        +message: String
     }
     class AiError {
         <<turunan Error>>
-        +code
-        +httpStatus
-        +publicMessage
+        +code: String
+        +publicMessage: String
+        +httpStatus: Integer
+    }
+    class TelegramError {
+        <<turunan Error>>
+        +code: String
+        +status: Integer
     }
     class User {
         <<model>>
-        +id
-        +nama
-        +email
-        +password_hash
-        +role
-        +aktif
+        +id: Integer
+        +nama: String
+        +email: String
+        +password_hash: String
+        +role: String
+        +aktif: Boolean
     }
     class Materi {
         <<model>>
-        +id
-        +user_id
-        +judul
-        +mata_kuliah
-        +pertemuan
-        +status
-        +file_dokumen
-        +ringkasan
-        +warna
+        +id: Integer
+        +user_id: Integer
+        +judul: String
+        +mata_kuliah: String
+        +pertemuan: Integer
+        +status: String
+        +file_dokumen: String
+        +nama_file_asli: String
+        +ringkasan: String
+        +warna: String
     }
     class Database {
         <<Sequelize PostgreSQL>>
-        +sequelize
     }
     class Groq {
         <<layanan luar>>
-        +chat completions API
+    }
+    class TelegramAPI {
+        <<layanan luar>>
     }
 
     App ..> MiddlewareGlobal : memasang lebih dulu
@@ -186,7 +208,12 @@ classDiagram
 
     ApiController ..> GeminiService : meminta ringkasan
     ApiController ..> WarnaService : menentukan warna
+    ApiController ..> TelegramService : memberi tahu admin
     AuthController ..> AuthService : memeriksa login
+    AuthController ..> TelegramService : memberi tahu admin
+    AdminController ..> StatistikService : mengambil statistik
+    TelegramBot ..> StatistikService : mengambil statistik
+    TelegramBot ..> TelegramService : mengirim balasan
 
     ApiController ..> Materi : membaca dan menulis
     ViewController ..> Materi : membaca
@@ -194,39 +221,69 @@ classDiagram
     AdminController ..> User : mengelola
     AuthService ..> User : mencari akun
     WarnaService ..> Materi : menyamakan warna
+    StatistikService ..> User : menghitung
+    StatistikService ..> Materi : menghitung
     MiddlewareGlobal ..> User : memuat pengguna
     MiddlewareGlobal ..> Materi : mengecek pemilik file
 
     GeminiService ..> Groq : memanggil API
     GeminiService ..> AiError : melempar
+    TelegramService ..> TelegramAPI : memanggil API
+    TelegramService ..> TelegramError : melempar
     Error <|-- AiError : turunan dari
+    Error <|-- TelegramError : turunan dari
 
-    Materi "*" --> "0..1" User : dimiliki oleh
+    User "0..1" <-- "*" Materi : pemilik / materi
     User ..> Database : tersimpan di
     Materi ..> Database : tersimpan di
 ```
+
+**Rute yang dilayani tiap router** (bukan atribut, jadi tidak ada di dalam kotak):
+
+| Router | Rute |
+|---|---|
+| `ApiRoutes` (`/api`) | `GET /status`, `GET /csrf`, `GET /materi`, `GET /materi/:id`, `POST /materi`, `PUT /materi/:id`, `DELETE /materi/:id` |
+| `AuthRoutes` (`/`) | `GET` dan `POST /login`, `GET` dan `POST /register`, `POST /logout` |
+| `AdminRoutes` (`/admin`) | `GET /`, `GET /materi`, `POST /pengguna/:id/aktif`, `POST /pengguna/:id/role`, `POST /materi/:id/hapus`, `POST /materi/:id/pemilik` |
+| `ViewRoutes` (`/`) | `GET /`, `GET /form`, `GET /materi/:id` |
 
 **Arti garis** (notasi UML standar). Hanya tiga jenis yang benar-benar ada di kode:
 
 | Garis | Nama UML | Dipakai untuk |
 |---|---|---|
 | Putus-putus, panah terbuka | Dependency | Satu modul memanggil atau me-`require` modul lain. Contoh: `ApiController` memanggil `GeminiService`. |
-| Garis penuh, panah terbuka, angka `*` dan `0..1` | Navigable association | `Materi` punya kolom `user_id` yang menunjuk ke `User`. Banyak materi untuk satu pengguna, dan pemilik boleh kosong. |
-| Garis penuh, segitiga kosong | Inheritance | `AiError` adalah turunan `Error` bawaan JavaScript (`class AiError extends Error`). |
+| Garis penuh, panah terbuka, multiplisitas `*` dan `0..1`, nama peran | Navigable association | `Materi` punya kolom `user_id` yang menunjuk ke `User`. Satu `User` boleh punya banyak `Materi` (peran `materi`), dan sebuah `Materi` punya paling banyak satu pemilik (peran `pemilik`, boleh kosong). |
+| Garis penuh, segitiga kosong | Inheritance | `AiError` dan `TelegramError` adalah turunan `Error` bawaan JavaScript (`extends Error`). |
 
 Aggregation, composition, dan realization **tidak digambar** karena tidak ada di kode: tidak ada `interface`, dan
 materi tidak ikut terhapus saat pengguna dihapus (`ON DELETE SET NULL`), jadi hubungannya bukan komposisi.
 
+**Tipe yang disederhanakan.** `Handler`, `DataAkun`, `HasilAkun`, `HasilAdmin`, `HasilRingkasan`, `Statistik`,
+`Ringkasan`, `HasilKirim`, `Balasan`, dan `KendaliPolling` adalah objek biasa (`{ ok, ... }` dan sejenisnya), bukan kelas.
+Isinya, misalnya `HasilAkun = { ok: Boolean, user?: User, reason?: String }`,
+`HasilKirim = { ok: Boolean, reason?: String }`, `Balasan = { chatId, teks } | null`, dan
+`KendaliPolling = { selesai: Promise, berhenti: Function }`.
+
 **Yang diringkas supaya terbaca.**
-- `MiddlewareGlobal` mewakili middleware yang dipasang di `app.js` (daftarnya ada di dalam kotak). `MiddlewareRute` mewakili middleware yang dipasang per rute.
+- `MiddlewareGlobal` mewakili middleware yang dipasang di `app.js`. `MiddlewareRute` mewakili middleware yang dipasang per rute.
 - Modul utilitas (`sanitize`, `warna`, `akses`, `helpers`, `password`, `authInput`, `loginLimiter`) dipakai oleh controller, service, dan middleware, tetapi garisnya tidak digambar karena akan menutupi diagram.
 - Modul chat (`chatRoutes`, `chatController`, `validateChatInput`) sudah ada tetapi **belum dipasang di `app.js`**, jadi tidak digambar.
 - `AuthController` juga membuat sesi lewat middleware `session`, dan semua model terhubung ke database lewat `config/appConfig`. Hubungan pertama tidak digambar, yang kedua diwakili oleh kotak `Database`.
+- `TelegramBot` dijalankan oleh `scripts/telegram-bot.js` (`npm run bot`) sebagai **proses terpisah** dari `npm start`. Skrip itu hanya memulai polling, jadi tidak digambar sebagai kelas.
 
 `GeminiService` melempar `AiError` dengan salah satu kode berikut:
 
 | Kode | Status | Penyebab |
-|
+|---|---|---|
+| `AI_NOT_CONFIGURED` | 503 | Kunci API belum diisi di server |
+| `AI_AUTH` | 503 | Layanan AI menolak kunci API |
+| `AI_QUOTA` | 429 | Kuota atau batas penggunaan habis |
+| `AI_TIMEOUT` | 504 | Layanan AI terlalu lama menjawab |
+| `AI_UNAVAILABLE` | 502 | Layanan AI tidak dapat dihubungi |
+| `AI_EMPTY_RESPONSE` | 502 | Layanan AI tidak mengembalikan ringkasan |
+| `AI_TEXT_TOO_SHORT` | 422 | Teks di PDF terlalu sedikit (misalnya PDF hasil scan) |
+| `AI_REJECTED_NOT_MATERIAL` | 422 | Dokumen bukan materi perkuliahan |
+| `AI_REJECTED_UNCLEAR` | 422 | Isi dokumen terlalu samar atau tidak lengkap |
 
 ---
 
@@ -299,7 +356,8 @@ classDiagram
 ## 1.3 Component diagram – jalur satu permintaan
 
 Dibaca dari atas ke bawah. Kotak middleware berisi urutan sebenarnya di `app.js`. Lapisan tes memakai `app` langsung
-(tanpa server dan tanpa database), dan skrip evaluasi AI memanggil `gemini.service` langsung.
+(tanpa server dan tanpa database), dan skrip evaluasi AI memanggil `gemini.service` langsung. Bot Telegram berjalan sebagai proses
+terpisah yang memakai `statistik.service` dan `telegram.service` yang sama dengan aplikasi web (tidak ada kode yang digandakan).
 
 ```mermaid
 flowchart TB
@@ -314,7 +372,7 @@ flowchart TB
         RT["routes: apiRoutes, viewRoutes, authRoutes, adminRoutes"]
         MWR["Middleware rute: requireLogin, upload, validateMateri, validateId"]
         CT["controllers: apiController, viewController, authController, adminController"]
-        SV["services: gemini.service, warna.service, auth.service"]
+        SV["services: gemini.service, warna.service, auth.service,<br/>statistik.service, telegram.service"]
         UT["utils: sanitize, warna, helpers, password, loginLimiter, authInput, akses"]
         MD["models: User, Materi (Sequelize)"]
         EH["errorHandler (dipasang terakhir)"]
@@ -323,6 +381,11 @@ flowchart TB
     DB[("PostgreSQL: lecturesum_db")]
     FS[["Folder public/uploads/docs"]]
     GROQ{{"Groq API: model openai/gpt-oss-20b"}}
+    TGAPI{{"Telegram Bot API"}}
+
+    subgraph BOTP["Proses bot (npm run bot)"]
+        BOT["telegramBot: Long Polling, perintah /start /bantuan /statistik /materi"]
+    end
 
     subgraph UJI["Pengujian"]
         TES["tests/unit dan tests/integration (Vitest, Supertest)"]
@@ -342,6 +405,9 @@ flowchart TB
     MWR -- "simpan file" --> FS
     PIPE -- "penjaga /uploads: baca file" --> FS
     SV -- "HTTPS, hanya untuk PDF" --> GROQ
+    SV -- "HTTPS: notifikasi admin, tidak menghentikan proses jika gagal" --> TGAPI
+    BOT -- "getUpdates dan sendMessage" --> TGAPI
+    BOT --> SV
     CT -. "error" .-> EH
     TES -. "memanggil app, database dan AI dipalsukan" .-> PIPE
     EVAL -. "memanggil gemini.service" .-> SV
@@ -353,7 +419,7 @@ flowchart TB
 
 Tempat tiap bagian berjalan saat pengembangan di laptop. Sesi login disimpan di memori proses Node.js, jadi semua
 pengguna harus login ulang setelah server dihidupkan ulang. Tes berjalan di Node.js yang sama dan tidak memerlukan
-PostgreSQL maupun internet. Evaluasi AI (`npm run eval:ai`) butuh internet dan kunci Groq.
+PostgreSQL maupun internet. Evaluasi AI (`npm run eval:ai`) butuh internet dan kunci Groq. Bot Telegram (`npm run bot`) berjalan di terminal terpisah, butuh internet dan token bot, dan hanya satu proses bot yang boleh aktif untuk satu token.
 
 ```mermaid
 flowchart LR
@@ -365,8 +431,12 @@ flowchart LR
         subgraph NODE["Proses Node.js (npm start)"]
             EXP["Express 5, port 5173 (variabel PORT)"]
             ORM["Sequelize dan pg"]
-            ENV[".env: DB_*, GROQ_API_KEY, SESSION_SECRET, ADMIN_*, GROQ_BASE_URL (opsional)"]
+            ENV[".env: DB_*, GROQ_API_KEY, SESSION_SECRET, ADMIN_*, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, GROQ_BASE_URL (opsional)"]
             MEM[("Sesi login di memori (hilang saat restart)")]
+        end
+
+        subgraph BOTN["Proses Node.js kedua (npm run bot)"]
+            BOTX["Long Polling ke Telegram, membaca database lewat Sequelize"]
         end
 
         subgraph PGSRV["PostgreSQL lokal"]
@@ -388,6 +458,7 @@ flowchart LR
 
     subgraph CLOUD["Internet"]
         GROQ{{"api.groq.com: model openai/gpt-oss-20b"}}
+        TG{{"api.telegram.org: Bot API"}}
     end
 
     UI -- "HTTP localhost:5173" --> EXP
@@ -396,6 +467,10 @@ flowchart LR
     EXP -- "baca dan tulis file" --> DISK
     EXP -- "HTTPS, hanya untuk PDF" --> GROQ
     EVALP -- "HTTPS" --> GROQ
+    EXP -- "HTTPS: notifikasi ke admin" --> TG
+    BOTX -- "HTTPS: getUpdates dan sendMessage" --> TG
+    BOTX -- "TCP 5432" --> DBX
+    ENV -.-> BOTX
     EXP -. "GROQ_BASE_URL diarahkan ke sini saat uji error" .-> FAKE
     ENV -.-> EXP
     ENV -.-> SEEDP
@@ -418,7 +493,7 @@ flowchart TB
     ROUTES["routes/<br/>apiRoutes, viewRoutes, authRoutes, adminRoutes<br/>chatRoutes (tidak aktif)"]
     MW["middlewares/<br/>securityHeaders, logger, errorHandler<br/>session, auth, csrf, uploadAccess<br/>upload, validateMateri, validateId<br/>validateChatInput (tidak aktif)"]
     CT["controllers/<br/>apiController, viewController<br/>authController, adminController<br/>chatController (tidak aktif)"]
-    SV["services/<br/>gemini.service, warna.service, auth.service"]
+    SV["services/<br/>gemini.service, warna.service, auth.service<br/>statistik.service, telegram.service, telegramBot"]
     UT["utils/<br/>sanitize, warna, helpers, password<br/>loginLimiter, authInput, akses"]
     MD["models/<br/>materiModel, userModel"]
     CF["config/<br/>appConfig (gemini.js tidak dipakai)"]
@@ -442,9 +517,9 @@ flowchart TB
 
     subgraph PENDUKUNG["Pendukung (di luar alur aplikasi)"]
         direction TB
-        SC["scripts/<br/>seed-admin.js"]
+        SC["scripts/<br/>seed-admin.js, telegram-bot.js"]
         TS["tests/<br/>unit, integration, setup, fixtures"]
-        TG["tugas/<br/>laporan minggu 11 sampai 13, demo SQL injection<br/>eval/: skrip evaluasi AI, server Groq tiruan, PDF sampel"]
+        TG["tugas/<br/>laporan minggu 11 sampai 14, demo SQL injection<br/>eval/: skrip evaluasi AI, server Groq tiruan, PDF sampel"]
         UM["uml/<br/>diagram perilaku, struktural, struktur tes"]
     end
 
