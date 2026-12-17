@@ -99,7 +99,7 @@ Admin diberi tahu lewat Telegram saat **materi baru tersimpan** dan saat **akun 
 | Long Polling | `npm run bot`. Hanya satu proses polling per token (Telegram 409 ditangani dengan pesan jelas) |
 | DRY | `services/telegram.service.js` (kirim pesan) dan `services/statistik.service.js` (angka statistik) dipakai bersama oleh web dan bot |
 | Konfigurasi | `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` di `.env` (lihat `.env.example`). Jika kosong, aplikasi tetap normal |
-| Pengujian otomatis | 523 tes lulus dalam 34 file (tambahan 74 tes: unit 59, integrasi 15), memakai Telegram palsu |
+| Pengujian otomatis | 524 tes lulus dalam 34 file (tambahan 75 tes: unit 60, integrasi 15), memakai Telegram palsu |
 
 Menjalankan:
 
