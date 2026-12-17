@@ -71,7 +71,9 @@ const panggilApi = async (metode, payload = {}, { timeoutMs = TIMEOUT_KIRIM_MS, 
     if (!respons.ok || !badan || badan.ok !== true) {
         const status = (badan && badan.error_code) || respons.status;
         const deskripsi = sembunyikanToken((badan && badan.description) || `HTTP ${respons.status}`, token);
-        const kode = status === 409 ? 'TELEGRAM_CONFLICT' : status === 401 ? 'TELEGRAM_AUTH' : 'TELEGRAM_API';
+        // Telegram menjawab 401 untuk token yang dicabut dan 404 untuk token yang salah format atau tidak dikenal.
+        // Keduanya berarti token tidak berlaku, jadi dipetakan ke kode yang sama.
+        const kode = status === 409 ? 'TELEGRAM_CONFLICT' : (status === 401 || status === 404) ? 'TELEGRAM_AUTH' : 'TELEGRAM_API';
         throw new TelegramError(kode, deskripsi, status);
     }
     return badan.result;

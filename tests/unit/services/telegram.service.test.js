@@ -86,6 +86,7 @@ describe('panggilApi', () => {
 
     it.each([
         [401, 'Unauthorized', 'TELEGRAM_AUTH'],
+        [404, 'Not Found', 'TELEGRAM_AUTH'],
         [409, 'Conflict: terminated by other getUpdates request', 'TELEGRAM_CONFLICT'],
         [400, 'Bad Request: chat not found', 'TELEGRAM_API']
     ])('balasan error %s dipetakan ke kode %s', async (status, deskripsi, kode) => {
